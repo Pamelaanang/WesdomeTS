@@ -211,7 +211,7 @@ def add_entry(request, pk):
             date_error = None
             if workcategoryid and not revision_mode and not leave_error:
                 try:
-                    if date.fromisoformat(startdate_str) > timezone.now().date():
+                    if date.fromisoformat(startdate_str) > timezone.localdate():
                         date_error = 'Date cannot be a future date for this work category.'
                 except (TypeError, ValueError):
                     date_error = 'Please enter a valid date.'
@@ -299,7 +299,7 @@ def add_entry(request, pk):
     leavetypes = LeaveType.objects.filter(isactive=1, isdisciplinary=False).exclude(leavetypename=leave_rules.LIEU_DAY_TYPE_NAME)
     payable_hours, non_payable_hours, hours = _payable_hours_split(entries, 'workcategoryid')
     stat_dates, stat_labels = _stat_info()
-    this_year = timezone.now().year
+    this_year = timezone.localdate().year
     last_category_selection, last_shifttype, last_hours = _last_entry_prefill(
         MainEntry.objects.filter(mainheaderid__employeeid=request.user), 'workcategoryid', 'wc_'
     )
@@ -339,7 +339,7 @@ def add_entry(request, pk):
         context['has_rejected'] = entries.filter(linestatus='Rejected').exists()
     else:
         context['crews'] = Crews.objects.all()
-        context['today'] = timezone.now().date()
+        context['today'] = timezone.localdate()
         context['days_remaining'] = 60 - (timezone.now() - header.startedat).days
         # Soft deadline warning: never blocks submission, just flags it as
         # late (for the employee now, and for supervisor/payroll afterward
@@ -927,7 +927,7 @@ def payroll_ops_daily(request):
     if request.user.access_level != 7:
         return redirect('profile')
 
-    current_year = timezone.now().year
+    current_year = timezone.localdate().year
     selected_year = int(request.GET.get('year', current_year))
 
     unpaid_header_ids = OperationsEntry.objects.filter(
@@ -1074,7 +1074,7 @@ def payroll_ops_members(request):
     if request.user.access_level != 7:
         return redirect('profile')
 
-    current_year = timezone.now().year
+    current_year = timezone.localdate().year
 
     members = User.objects.filter(
         operationsentry__linestatus='Approved',
@@ -1104,7 +1104,7 @@ def payroll_ops_member_detail(request, employee_id):
         return redirect('profile')
 
     member = get_object_or_404(User, employeeid=employee_id)
-    current_year = timezone.now().year
+    current_year = timezone.localdate().year
     selected_year = int(request.GET.get('year', current_year))
 
     months = OperationsEntry.objects.filter(
@@ -1374,7 +1374,7 @@ def superintendent_ops_daily(request):
     if request.user.access_level != 2:
         return redirect('profile')
 
-    current_year = timezone.now().year
+    current_year = timezone.localdate().year
     selected_year = int(request.GET.get('year', current_year))
 
     months = OperationsHeader.objects.filter(
@@ -1919,7 +1919,7 @@ def _contract_block(employee, posted_contractid, posted_accountid=None):
     # Account is only required once the contract actually has one to offer —
     # a contract with nothing mapped yet stays optional, same as before.
     if not posted_accountid and ContractAccount.objects.filter(contractid_id=contract_id).exists():
-        return 'Pick an account for this entry.'
+        return 'Pick a cost center/account for this entry.'
     return None
 
 
@@ -2105,7 +2105,7 @@ def _future_work_date_error(category_id, date_str):
     if not category_id:
         return None
     try:
-        if date.fromisoformat(date_str) > timezone.now().date():
+        if date.fromisoformat(date_str) > timezone.localdate():
             return 'Date cannot be a future date for this work category.'
     except (TypeError, ValueError):
         return None  # an invalid date is caught elsewhere
@@ -2246,7 +2246,7 @@ def new_ops_sheet(request):
     if stale_with_hours:
         messages.warning(request, f'{len(stale_with_hours)} old sheet{"s" if len(stale_with_hours) != 1 else ""} with hours logged, sitting for over 72 hours, {"were" if len(stale_with_hours) != 1 else "was"} automatically submitted.')
 
-    today = timezone.now().date()
+    today = timezone.localdate()
     active_coverages = CrewCoverage.objects.filter(
         covering_shifter=request.user,
         startdate__lte=today,
@@ -2551,6 +2551,10 @@ def ops_sheet(request, pk):
             return redirect('my_ops_sheets')
 
         elif action == 'edit_row' and header.overallstatus in ('Draft', 'Revision Required'):
+            # Rows saved from the page in the background (one row, or "Save all")
+            # get a JSON answer instead of a reload, so other rows the Shifter
+            # still has open keep what they've typed.
+            in_background = request.headers.get('X-Requested-With') == 'fetch'
             if header.overallstatus == 'Revision Required':
                 entry = get_object_or_404(OperationsEntry, opsentryid=request.POST.get('entryid'), opsheaderid=header, linestatus='Rejected')
             else:
@@ -2574,6 +2578,8 @@ def ops_sheet(request, pk):
                 )
 
             if leave_error:
+                if in_background:
+                    return JsonResponse({'ok': False, 'error': leave_error})
                 messages.error(request, leave_error)
             else:
                 old_values = {'hoursworked': str(entry.hoursworked)}
@@ -2602,6 +2608,8 @@ def ops_sheet(request, pk):
                 entry.save()
                 log_action(request.user, 'Updated', 'OperationsEntry', entry.opsentryid,
                            old_values=old_values, new_values={'hoursworked': str(entry.hoursworked)})
+                if in_background:
+                    return JsonResponse({'ok': True})
 
         elif action == 'resubmit' and header.overallstatus == 'Revision Required':
             if not OperationsEntry.objects.filter(opsheaderid=header, linestatus='Rejected').exists():
@@ -3348,7 +3356,7 @@ def add_business_entry(request, pk):
         ).order_by('dateworked')
         payable_hours, non_payable_hours, total_hours = _payable_hours_split(entries, 'businesscategoryid')
         stat_dates, stat_labels = _stat_info()
-        this_year = timezone.now().year
+        this_year = timezone.localdate().year
         return render(request, 'timesheets/add_business_entry.html', {
             'header': header,
             'entries': entries,
@@ -3471,7 +3479,7 @@ def add_business_entry(request, pk):
     ).order_by('dateworked')
     payable_hours, non_payable_hours, total_hours = _payable_hours_split(entries, 'businesscategoryid')
     stat_dates, stat_labels = _stat_info()
-    this_year = timezone.now().year
+    this_year = timezone.localdate().year
     last_category_selection, last_shifttype, last_hours = _last_entry_prefill(
         BusinessEntry.objects.filter(businessheaderid__employeeid=request.user), 'businesscategoryid', 'bc_'
     )
@@ -3490,7 +3498,7 @@ def add_business_entry(request, pk):
         'total_hours': total_hours,
         'payable_hours': payable_hours,
         'non_payable_hours': non_payable_hours,
-        'today': timezone.now().date(),
+        'today': timezone.localdate(),
         'stat_dates': stat_dates,
         'stat_labels': stat_labels,
         'vacation_remaining': leave_rules.get_vacation_remaining(request.user, this_year),
@@ -3998,7 +4006,7 @@ def settings_page(request):
 
     if request.method == 'POST' and request.POST.get('action') == 'populate_stat_holidays':
         year = request.POST.get('year', '').strip()
-        year = int(year) if year.isdigit() else timezone.now().year
+        year = int(year) if year.isdigit() else timezone.localdate().year
         output = StringIO()
         call_command('populate_stat_holidays', year, stdout=output)
         log_action(request.user, 'PopulateStatHolidays', 'StatHoliday', year, new_values={'year': year})
@@ -4028,6 +4036,6 @@ def settings_page(request):
     ]
 
     return render(request, 'timesheets/settings_page.html', {
-        'current_year': timezone.now().year,
+        'current_year': timezone.localdate().year,
         'year_cards': year_cards,
     })

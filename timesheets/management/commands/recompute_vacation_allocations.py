@@ -1,5 +1,6 @@
 import datetime
 
+from django.utils import timezone
 from django.core.management.base import BaseCommand
 
 from timesheets.leave import get_or_create_vacation_allocation
@@ -14,7 +15,7 @@ class Command(BaseCommand):
             'year',
             nargs='?',
             type=int,
-            default=datetime.date.today().year,
+            default=timezone.localdate().year,
             help='Year to compute allocations for (defaults to current year)',
         )
 

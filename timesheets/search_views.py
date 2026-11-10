@@ -203,7 +203,7 @@ def _search(user, f):
                 'workflow': 'Maintenance',
                 'person': _person_row(emp),
                 'period': period,
-                'sort_date': h.date_last or h.startedat.date(),
+                'sort_date': h.date_last or timezone.localtime(h.startedat).date(),
                 'sort_id': h.mainheaderid,
                 'crew': h.crewid.crewname if h.crewid_id else '',
                 'hours': None if bucket == 'draft' and is_admin else

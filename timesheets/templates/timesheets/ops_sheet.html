@@ -201,13 +201,23 @@
         <input type="hidden" name="action" id="form-action" value="">
         <input type="hidden" name="entryid" id="form-entryid" value="">
 
+        {% if header.overallstatus == 'Draft' or header.overallstatus == 'Revision Required' %}
+        <div id="edit-toolbar" class="flex flex-wrap items-center justify-end gap-2 mb-3">
+            <span id="edit-status" class="text-xs text-gray-500 mr-auto"></span>
+            <button type="button" id="edit-all-btn" onclick="editAllRows()"
+                class="border border-[#28348A] text-[#28348A] text-xs px-3 py-1.5 rounded-lg hover:bg-blue-50"><i class="fa-solid fa-pen-to-square mr-1"></i>Edit all</button>
+            <button type="button" id="save-all-btn" onclick="saveAllRows()"
+                class="hidden bg-[#28348A] text-white text-xs px-3 py-1.5 rounded-lg hover:opacity-90"><i class="fa-solid fa-floppy-disk mr-1"></i>Save all</button>
+        </div>
+        {% endif %}
+
         <div class="overflow-x-auto">
             <table class="w-full text-xs min-w-[960px]">
                 <thead>
                     <tr class="text-black text-center border-b">
                         <th class="p-2">Employee</th>
                         <th class="p-2">Contract</th>
-                        <th class="p-2">Account</th>
+                        <th class="p-2">Cost Center/Account</th>
                         <th class="p-2">Work Category</th>
                         <th class="p-2">Hours</th>
                         <th class="p-2">Haulage / Footage</th>
@@ -224,13 +234,13 @@
 
                     {# ── DISPLAY ROW ── #}
                     {% if header.overallstatus == 'Revision Required' and entry.linestatus == 'Approved' %}
-                    <tr class="border-b bg-green-50 text-center">
+                    <tr id="row-{{ entry.opsentryid }}" class="border-b bg-green-50 text-center">
                     {% elif header.overallstatus == 'Revision Required' and entry.linestatus == 'Rejected' %}
                     <tr id="row-{{ entry.opsentryid }}" class="border-b bg-red-50 text-center">
                     {% elif header.overallstatus == 'Draft' %}
                     <tr id="row-{{ entry.opsentryid }}" class="border-b hover:bg-gray-50 text-center">
                     {% else %}
-                    <tr class="border-b hover:bg-gray-50 text-center">
+                    <tr id="row-{{ entry.opsentryid }}" class="border-b hover:bg-gray-50 text-center">
                     {% endif %}
                         <td class="p-2"><div>{{ entry.employeeid.firstname }} {{ entry.employeeid.lastname }}</div><div class="text-gray-400 text-xs">{{ entry.employeeid.employeeid }}</div></td>
                         <td class="p-2">
@@ -273,7 +283,7 @@
                                     data-contract="{{ entry.contractid_id }}"
                                     data-account="{{ entry.accountid_id|default:0 }}"
                                     data-employee="{{ entry.employeeid_id }}"
-                                    onclick="openEditRow(this.dataset.entry, this.dataset.contract, this.dataset.account, this.dataset.employee)"
+                                    onclick="openEditRow(this.dataset.entry, this.dataset.contract, this.dataset.account, this.dataset.employee)" data-edit-btn
                                     class="border border-[#28348A] rounded text-[#28348A] text-xs px-2 py-1 hover:bg-blue-50">Edit</button>
                                 <button type="button" onclick="deleteRow('{{ entry.opsentryid }}')"
                                     class="border border-red-500 rounded text-red-500 text-xs px-2 py-1">Delete</button>
@@ -287,7 +297,7 @@
                                 data-contract="{{ entry.contractid_id }}"
                                 data-account="{{ entry.accountid_id|default:0 }}"
                                 data-employee="{{ entry.employeeid_id }}"
-                                onclick="openEditRow(this.dataset.entry, this.dataset.contract, this.dataset.account, this.dataset.employee)"
+                                onclick="openEditRow(this.dataset.entry, this.dataset.contract, this.dataset.account, this.dataset.employee)" data-edit-btn
                                 class="border border-[#28348A] rounded text-[#28348A] text-xs px-2 py-1 hover:bg-blue-50">Edit</button>
                             {% endif %}
                         </td>
@@ -849,6 +859,7 @@
     }
 
     function saveRow() {
+        if (blockIfRowsOpen()) return;
         const emp = document.querySelector('[name="employeeid"]').value;
         const contract = document.querySelector('[name="contractid"]').value;
         const hours = parseFloat(document.querySelector('[name="hoursworked"]').value);
@@ -867,7 +878,7 @@
         }
         const account = document.querySelector('[name="accountid"]').value;
         if (!account && addRowAccounts.length > 0) {
-            alert('Pick an account for this entry.');
+            alert('Pick a cost center/account for this entry.');
             return;
         }
         const haulageValues = {};
@@ -888,6 +899,7 @@
     }
 
     function deleteRow(entryId) {
+        if (blockIfRowsOpen()) return;
         if (!confirm('Delete this entry?')) return;
         document.getElementById('form-action').value = 'delete_row';
         document.getElementById('form-entryid').value = entryId;
@@ -895,6 +907,7 @@
     }
 
     function submitSheet() {
+        if (blockIfRowsOpen()) return;
         const rows = document.querySelectorAll('#entry-form tbody tr.border-b');
         if (rows.length === 0) {
             alert('Cannot submit an empty sheet. Please add at least one entry.');
@@ -906,6 +919,7 @@
     }
 
     function resubmitSheet() {
+        if (blockIfRowsOpen()) return;
         if (!confirm('Resubmit this sheet for review?')) return;
         document.getElementById('form-action').value = 'resubmit';
         document.getElementById('entry-form').submit();
@@ -972,77 +986,181 @@
         showContractInfo(effectiveContractId, 'contract-info-edit-' + entryId);
         if (effectiveContractId) loadAccountsForEntry(entryId, effectiveAccountId && effectiveAccountId !== '0' ? effectiveAccountId : null);
         onEditCategoryChange(entryId);
+        updateEditToolbar();
     }
 
     function closeEditRow(entryId) {
+        showRowError(entryId, null);
         document.getElementById('edit-row-' + entryId).classList.add('hidden');
         const haulage = document.getElementById('haulage-edit-' + entryId);
         if (haulage) haulage.classList.add('hidden');
         document.getElementById('row-' + entryId).classList.remove('hidden');
+        updateEditToolbar();
     }
 
     function toggleHaulageEdit(entryId) {
         document.getElementById('haulage-edit-' + entryId).classList.toggle('hidden');
     }
 
-    function saveEditRow(entryId) {
+    // ── Saving rows in the background ─────────────────────────────────
+    // A row's Save (or "Save all") sends only that row and waits for a
+    // yes/no answer, so every other open row keeps what was typed in it.
+    const EDIT_FIELDS = ['contractid', 'accountid', 'category_selection', 'hoursworked', 'remarks',
+        'hauledto', 'tonnesorehauled', 'tonneswastehauled', 'lowgradehauled',
+        'tonnesoreskipped', 'tonneswasteskipped', 'lowgradeskipped', 'longholefootage'];
+    const EDIT_FIELD_IDS = {contractid: 'contract', accountid: 'account', category_selection: 'category',
+        hoursworked: 'hours', remarks: 'remarks'};
+    let savingRows = false;
+    let reloadingOnPurpose = false;
+
+    function openRowIds() {
+        return Array.from(document.querySelectorAll('tr[id^="edit-row-"]:not(.hidden)'))
+            .map(tr => tr.id.slice('edit-row-'.length));
+    }
+
+    function updateEditToolbar() {
+        const open = openRowIds().length;
+        const saveAll = document.getElementById('save-all-btn');
+        const editAll = document.getElementById('edit-all-btn');
+        if (saveAll) {
+            saveAll.classList.toggle('hidden', open === 0);
+            saveAll.innerHTML = '<i class="fa-solid fa-floppy-disk mr-1"></i>Save all (' + open + ')';
+            saveAll.disabled = savingRows;
+        }
+        if (editAll) editAll.classList.toggle('hidden', !document.querySelector('tr[id^="row-"]:not(.hidden) [data-edit-btn]'));
+    }
+
+    function setEditStatus(text, isError) {
+        const el = document.getElementById('edit-status');
+        if (!el) return;
+        el.textContent = text || '';
+        el.className = 'text-xs mr-auto ' + (isError ? 'text-red-600 font-semibold' : 'text-gray-500');
+    }
+
+    function showRowError(entryId, message) {
+        const row = document.getElementById('edit-row-' + entryId);
+        if (!row) return;
+        let el = document.getElementById('row-error-' + entryId);
+        if (!message) { if (el) el.remove(); return; }
+        if (!el) {
+            el = document.createElement('div');
+            el.id = 'row-error-' + entryId;
+            el.className = 'mt-1 text-[11px] font-semibold text-red-600';
+            row.querySelector('td').appendChild(el);
+        }
+        el.textContent = message;
+    }
+
+    function editAllRows() {
+        document.querySelectorAll('tr[id^="row-"]:not(.hidden) [data-edit-btn]').forEach(btn => btn.click());
+        updateEditToolbar();
+    }
+
+    // The same checks the page has always run before saving a row; returns the problem, or null.
+    function rowClientError(entryId) {
         const contract = document.getElementById('contract-edit-' + entryId).value;
         const hours = parseFloat(document.getElementById('hours-edit-' + entryId).value);
-        if (!contract) { alert('Contract is required.'); return; }
-        if (!hours || hours <= 0 || hours > 24) { alert('Hours must be between 0.5 and 24.'); return; }
-
+        if (!contract) return 'Contract is required.';
+        if (!hours || hours <= 0 || hours > 24) return 'Hours must be between 0.5 and 24.';
         const categoryEl = document.getElementById('category-edit-' + entryId);
-        if (categoryEl && !categoryEl.value) {
-            alert('Pick a work category or leave type for this entry.');
-            return;
-        }
+        if (categoryEl && !categoryEl.value) return 'Pick a work category or leave type for this entry.';
         const accountEl = document.getElementById('account-edit-' + entryId);
         const loadedAccounts = (accountEl && accountEl._accounts) || [];
-        if (accountEl && !accountEl.value && loadedAccounts.length > 0) {
-            alert('Pick an account for this entry.');
-            return;
-        }
+        if (accountEl && !accountEl.value && loadedAccounts.length > 0) return 'Pick a cost center/account for this entry.';
         const haulageValues = {};
         HAULAGE_FIELDS.forEach(([field]) => {
             const el = document.getElementById(field + '-edit-' + entryId);
             if (el) haulageValues[field] = el.value;
         });
-        const haulageError = haulageErrorFromValues(haulageValues);
-        if (haulageError) {
-            alert(haulageError);
+        return haulageErrorFromValues(haulageValues) || null;
+    }
+
+    function rowFormData(entryId) {
+        const data = new FormData();
+        data.append('csrfmiddlewaretoken', document.querySelector('#entry-form [name=csrfmiddlewaretoken]').value);
+        data.append('action', 'edit_row');
+        data.append('entryid', entryId);
+        EDIT_FIELDS.forEach(name => {
+            const el = document.getElementById((EDIT_FIELD_IDS[name] || name) + '-edit-' + entryId);
+            if (el) data.append(name, el.value);
+        });
+        return data;
+    }
+
+    async function saveOneRow(entryId) {
+        const problem = rowClientError(entryId);
+        if (problem) { showRowError(entryId, problem); return false; }
+        try {
+            const resp = await fetch(window.location.pathname, {
+                method: 'POST', body: rowFormData(entryId),
+                headers: {'X-Requested-With': 'fetch'}, credentials: 'same-origin',
+            });
+            const answer = (resp.headers.get('Content-Type') || '').includes('application/json') ? await resp.json() : null;
+            if (!answer) {
+                showRowError(entryId, 'This row could not be saved. The sheet may have been submitted or changed. Reload the page.');
+                return false;
+            }
+            showRowError(entryId, answer.ok ? null : answer.error);
+            return answer.ok;
+        } catch (e) {
+            showRowError(entryId, 'Could not reach the server. Check your connection and try again.');
+            return false;
+        }
+    }
+
+    // Swap the saved rows for their fresh versions from the server, so they
+    // show what was stored; rows still open are left alone.
+    async function refreshRows(entryIds) {
+        const html = await (await fetch(window.location.pathname, {credentials: 'same-origin'})).text();
+        const fresh = new DOMParser().parseFromString(html, 'text/html');
+        entryIds.forEach(id => {
+            ['row-', 'edit-row-', 'haulage-edit-'].forEach(prefix => {
+                const current = document.getElementById(prefix + id);
+                const replacement = fresh.getElementById(prefix + id);
+                if (current && replacement) current.replaceWith(document.importNode(replacement, true));
+                else if (current && prefix !== 'row-') current.remove();
+            });
+        });
+    }
+
+    async function saveRows(entryIds) {
+        if (savingRows || !entryIds.length) return;
+        savingRows = true;
+        updateEditToolbar();
+        setEditStatus('Saving ' + entryIds.length + ' row' + (entryIds.length === 1 ? '' : 's') + '...');
+        const saved = [];
+        for (const id of entryIds) {   // one at a time: the daily-hours check sees earlier saves
+            if (await saveOneRow(id)) saved.push(id);
+        }
+        savingRows = false;
+        const failed = entryIds.length - saved.length;
+        if (!openRowIds().filter(id => !saved.includes(id)).length) {
+            // Nothing left open: reload so totals and buttons are current.
+            reloadingOnPurpose = true;
+            window.location.reload();
             return;
         }
-
-        document.querySelectorAll('.temp-edit-input').forEach(el => el.remove());
-        document.getElementById('form-action').value = 'edit_row';
-        document.getElementById('form-entryid').value = entryId;
-
-        const form = document.getElementById('entry-form');
-        const addHidden = (name, elId) => {
-            const el = document.getElementById(elId);
-            if (!el) return;
-            const input = document.createElement('input');
-            input.type = 'hidden';
-            input.name = name;
-            input.value = el.value;
-            input.className = 'temp-edit-input';
-            form.appendChild(input);
-        };
-        addHidden('contractid',          'contract-edit-'             + entryId);
-        addHidden('accountid',           'account-edit-'              + entryId);
-        addHidden('category_selection',  'category-edit-'             + entryId);
-        addHidden('hoursworked',         'hours-edit-'                + entryId);
-        addHidden('remarks',             'remarks-edit-'              + entryId);
-        addHidden('hauledto',            'hauledto-edit-'             + entryId);
-        addHidden('tonnesorehauled',     'tonnesorehauled-edit-'      + entryId);
-        addHidden('tonneswastehauled',   'tonneswastehauled-edit-'    + entryId);
-        addHidden('lowgradehauled',      'lowgradehauled-edit-'       + entryId);
-        addHidden('tonnesoreskipped',    'tonnesoreskipped-edit-'     + entryId);
-        addHidden('tonneswasteskipped',  'tonneswasteskipped-edit-'   + entryId);
-        addHidden('lowgradeskipped',     'lowgradeskipped-edit-'      + entryId);
-        addHidden('longholefootage',     'longholefootage-edit-'      + entryId);
-        form.submit();
+        if (saved.length) await refreshRows(saved);
+        setEditStatus(
+            (saved.length ? saved.length + ' saved. ' : '') +
+            (failed ? failed + ' need' + (failed === 1 ? 's' : '') + ' attention (see the red notes).' : ''),
+            failed > 0);
+        updateEditToolbar();
     }
+
+    function saveEditRow(entryId) { saveRows([entryId]); }
+    function saveAllRows() { saveRows(openRowIds()); }
+
+    // Anything that reloads the page would lose open rows, so it waits until they're saved or cancelled.
+    function blockIfRowsOpen() {
+        if (!openRowIds().length) return false;
+        alert('Save or cancel your open rows first.');
+        return true;
+    }
+    window.addEventListener('beforeunload', function (e) {
+        if (openRowIds().length && !savingRows && !reloadingOnPurpose) { e.preventDefault(); e.returnValue = ''; }
+    });
+    document.addEventListener('DOMContentLoaded', updateEditToolbar);
 </script>
 
 {% endif %}

@@ -30,13 +30,13 @@
     </div>
 </div>
 
-<div class="container mx-auto mb-8">
+<div class="container mx-auto mb-8"> 
     <div class="flex flex-wrap gap-4">
         {% for p in periods %}
         <a href="{% url 'superintendent_approved_month' employee.employeeid p.periodyear p.periodmonth %}"
             class="bg-white rounded-xl shadow p-5 w-44 hover:bg-[#E9F4FB] transition duration-200 ease-in-out cursor-pointer flex flex-col items-center gap-1">
             <p class="font-semibold text-slate-800 text-center">{{ month_names|get_item:p.periodmonth }} {{ p.periodyear }}</p>
-            <p class="text-2xl font-bold text-[#28348A] mt-1">{{ p.total_hours|default:"0" }}</p>
+            <p class="text-2xl font-bold text-[#28348A] mt-1">{{ p.total_hours|default:"0" }}</p> 
             <p class="text-xs text-gray-500">hrs &bull; {{ p.sheet_count }} sheet{{ p.sheet_count|pluralize }}</p>
         </a>
         {% empty %}

@@ -1,5 +1,6 @@
 import datetime
 import holidays
+from django.utils import timezone
 from django.core.management.base import BaseCommand
 from timesheets.models import StatHoliday
 
@@ -32,7 +33,7 @@ class Command(BaseCommand):
             'year',
             nargs='?',
             type=int,
-            default=datetime.date.today().year,
+            default=timezone.localdate().year,
             help='Year to populate (defaults to current year)',
         )
 

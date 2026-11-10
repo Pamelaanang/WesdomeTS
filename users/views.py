@@ -319,7 +319,7 @@ def password_reset_view(request):
 def profile(request):
     user = request.user
     al = user.access_level
-    today = timezone.now().date()
+    today = timezone.localdate()
 
     if al == 1:  # System Admin
         total_active = User.objects.filter(isactive=True).count()
@@ -744,10 +744,30 @@ def add_employee(request):
             )
             new_user.set_password(temp_password)
             new_user.save()
+            log_action(request.user, 'Created', 'Employee', new_user.eid, None,
+                       {k: v for k, v in _employee_snapshot(User.objects.get(pk=new_user.pk)).items() if v not in (None, '')})
             print(f"SMS to {phonenumber}: Temp password for {firstname} {lastname} is {temp_password}")
             messages.success(request, f"{firstname} {lastname} added successfully.")
 
     return _back_to_users(request)
+
+
+def _employee_snapshot(u):
+    """The employee fields the SysAdmin can edit, as readable values for the Audit Log."""
+    return {
+        'employeeid': u.employeeid, 'firstname': u.firstname, 'lastname': u.lastname,
+        'phonenumber': u.phonenumber, 'email': u.email,
+        'role': u.roleid.rolename if u.roleid_id else None,
+        'supervisor': u.supervisorid.employeeid if u.supervisorid_id else None,
+        'shiftertype': u.shiftertype,
+        'crew': u.crewid.crewname if u.crewid_id else None,
+        'hasaccess': u.hasaccess, 'employmenttype': u.employmenttype,
+        'contract': u.contractid.contractcode if u.contractid_id else None,
+        'account': u.accountid.accountcode if u.accountid_id else None,
+        'hiredate': str(u.hiredate) if u.hiredate else None,
+        'terminationdate': str(u.terminationdate) if u.terminationdate else None,
+        'minerlevel': u.minerlevel.levelcode if u.minerlevel_id else None,
+    }
 
 
 @login_required(login_url='login')
@@ -809,6 +829,7 @@ def edit_employee(request, employeeid):
                 f"transfer it to another shifter (Crew Assignments) before changing their role."
             )
         else:
+            before = _employee_snapshot(employee)
             employee.employeeid = new_employeeid
             employee.firstname = firstname
             employee.lastname = lastname
@@ -826,6 +847,12 @@ def edit_employee(request, employeeid):
             employee.terminationdate = terminationdate
             employee.minerlevel = minerlevel
             employee.save()
+            # Reload so related names (role, contract, ...) reflect the new ids.
+            after = _employee_snapshot(User.objects.get(pk=employee.pk))
+            changed = [k for k in after if after[k] != before[k]]
+            if changed:
+                log_action(request.user, 'Edited', 'Employee', employee.eid,
+                           {k: before[k] for k in changed}, {k: after[k] for k in changed})
             messages.success(request, f"{firstname} {lastname} updated successfully.")
 
     return _back_to_users(request)
@@ -853,7 +880,7 @@ def record_leaving(request, employeeid):
         return _back_to_users(request)
 
     if target.access_level in (5, 8):
-        _retire_shifter(request.user, target, None, timezone.now().date(), quitting=True, last_day=last_day)
+        _retire_shifter(request.user, target, None, timezone.localdate(), quitting=True, last_day=last_day)
     else:
         record_leaving_plain(request.user, target, last_day)
     messages.success(request, f'{target.firstname} {target.lastname} recorded as leaving, last day {fmt_day(last_day)}. '
@@ -944,7 +971,7 @@ def replace_employee(request, employeeid):
             subordinates.update(supervisorid=new_hire)
 
             if is_shifter and transfer_crew:
-                today = timezone.now().date()
+                today = timezone.localdate()
                 crew_qs = CrewAssignment.objects.filter(shifter=leaving, enddate__isnull=True)
                 employee_ids = list(crew_qs.values_list('employee_id', flat=True))
                 crew_qs.update(enddate=today, active_employee_key=None)
@@ -977,7 +1004,7 @@ def pending_onboarding(request):
     if request.user.access_level != 1:
         return redirect('profile')
 
-    today = timezone.now().date()
+    today = timezone.localdate()
 
     # Granting login to someone already in the system (promoted or covering, or a Miner
     # the Superintendent added). Same temporary password and SMS as the generator.
@@ -1101,7 +1128,7 @@ EXIT_FILL_COVERED = ('make_permanent', 'hire')
 
 def _leave_member_seats(person):
     seats = list(CrewAssignment.objects.filter(employee=person, enddate__isnull=True))
-    CrewAssignment.objects.filter(pk__in=[seat.pk for seat in seats]).update(enddate=timezone.now().date(), active_employee_key=None)
+    CrewAssignment.objects.filter(pk__in=[seat.pk for seat in seats]).update(enddate=timezone.localdate(), active_employee_key=None)
     return seats
 
 
@@ -1167,7 +1194,7 @@ def _read_last_day(request, target, field='last_day'):
     """Last day of work from a Record-leaving form. Defaults to today; can be
     earlier, never later (the seat is freed today) and never before their hire date."""
     raw = request.POST.get(field, '').strip()
-    today = timezone.now().date()
+    today = timezone.localdate()
     if not raw:
         return today, None
     try:
@@ -1395,7 +1422,7 @@ def crew_assignments(request):
 
     if request.method == 'POST' and request.POST.get('action') == 'quit_employee':
         target = get_object_or_404(User, employeeid=request.POST.get('employee_id', '').strip(), roleid__accessid__accessid__in=[5, 8], isactive=True, terminationdate__isnull=True)
-        today = timezone.now().date()
+        today = timezone.localdate()
         last_day, error = _read_last_day(request, target)
         if not error:
             fill, error = _read_exit_fill(request, target)
@@ -1463,7 +1490,7 @@ def crew_assignments(request):
         elif source.basket_id == getattr(dest_basket, 'pk', None) and source.positionid_id == dest_position_id:
             messages.warning(request, f'{source.employee.firstname} {source.employee.lastname} is already there.')
         else:
-            today = timezone.now().date()
+            today = timezone.localdate()
             old_values = {'crewid': source.crewid_id, 'shiftertype': source.shiftertype, 'positionid': source.positionid_id}
             source.enddate = today
             source.save(update_fields=['enddate'])
@@ -1516,7 +1543,7 @@ def crew_assignments(request):
                 is_temporary=True,
                 onboarding_status='pending',
                 onboarding_requested_by=request.user,
-                onboarding_requested_on=timezone.now().date(),
+                onboarding_requested_on=timezone.localdate(),
             )
             new_hire.set_unusable_password()
             new_hire.save()
@@ -1579,7 +1606,7 @@ def crew_assignments(request):
                 # becomes someone's permanent second-basket leader.
                 CrewCoverage.objects.create(
                     covering_shifter=target, home_shifter=None, crewid=basket_crew, shiftertype=shiftertype,
-                    startdate=timezone.now().date(), assignedby=request.user,
+                    startdate=timezone.localdate(), assignedby=request.user,
                 )
                 verb = 'is now covering'
             log_action(request.user, 'Assign Shifter to Basket', 'Employee', target.eid,
@@ -1654,7 +1681,7 @@ def crew_assignments(request):
                 User, employeeid=employee_id,
                 roleid__accessid__accessid=8, minerlevel__levelcode__in=SPARE_SHIFTER_LEVELS, isactive=True, terminationdate__isnull=True,
             )
-            _apply_exit_fill(request.user, {'kind': 'cover_temp', 'crew': crew, 'shiftertype': shiftertype, 'employee': target}, timezone.now().date())
+            _apply_exit_fill(request.user, {'kind': 'cover_temp', 'crew': crew, 'shiftertype': shiftertype, 'employee': target}, timezone.localdate())
             messages.success(request, f'{target.firstname} {target.lastname} is covering Crew {crew.crewname} — {shiftertype} temporarily.')
 
         next_url = request.POST.get('next', '').strip()
@@ -1663,7 +1690,7 @@ def crew_assignments(request):
         return redirect('crew_grid')
 
     if request.method == 'POST' and request.POST.get('action') == 'make_cover_permanent':
-        today = timezone.now().date()
+        today = timezone.localdate()
         target = get_object_or_404(User, employeeid=request.POST.get('employee_id', '').strip(), roleid__accessid__accessid=5, isactive=True, terminationdate__isnull=True)
         cov = CrewCoverage.objects.filter(covering_shifter=target, enddate__isnull=True).select_related('home_shifter', 'crewid').first()
         if not cov:
@@ -1798,7 +1825,7 @@ def crew_assignments(request):
 
     if request.method == 'POST' and request.POST.get('action') == 'demote_to_miner_permanent':
         target = get_object_or_404(User, employeeid=request.POST.get('employee_id', '').strip(), roleid__accessid__accessid=5, isactive=True, terminationdate__isnull=True)
-        today = timezone.now().date()
+        today = timezone.localdate()
         # A demoted person returns as a Miner, so they need a real Miner Level
         # (Staff isn't one). The Contract is optional and must be offered under that Level.
         level = _level_from_post(request.POST.get('minerlevel'))
@@ -1963,7 +1990,7 @@ def _assign_unassigned(request):
     leader = leader_row.shifter if leader_row else None
     assignment = CrewAssignment.objects.create(
         shifter=leader, employee=person, positionid=position,
-        startdate=request.POST.get('startdate') or timezone.now().date(),
+        startdate=request.POST.get('startdate') or timezone.localdate(),
         crewid=crew, shiftertype=section,
     )
     log_action(request.user, 'Assign Unassigned', 'CrewAssignment', assignment.assignmentid, None,
@@ -1982,7 +2009,7 @@ def _add_miner(request):
     phone = request.POST.get('phonenumber', '').strip()
     level = _level_from_post(request.POST.get('minerlevel'))
     contract_raw = request.POST.get('contractid', '').strip()
-    today = timezone.now().date()
+    today = timezone.localdate()
 
     if not employeeid or not firstname or not lastname:
         messages.error(request, 'Employee ID, first name and last name are required.')
@@ -2446,7 +2473,7 @@ def crew_assignment_detail(request, shifter_id):
             qs = CrewAssignment.objects.filter(assignmentid__in=assignment_ids, shifter=shifter, enddate__isnull=True)
             count = qs.count()
             if count:
-                qs.update(enddate=timezone.now().date(), active_employee_key=None)
+                qs.update(enddate=timezone.localdate(), active_employee_key=None)
                 messages.success(request, f'Removed {count} member{"s" if count != 1 else ""} from crew.')
             else:
                 messages.warning(request, 'No members selected.')
@@ -2479,7 +2506,7 @@ def crew_assignment_detail(request, shifter_id):
                     # a Miner only ever holds one position at a time.
                     other_active = CrewAssignment.objects.filter(employee=replacement, enddate__isnull=True)
                     moved_from_elsewhere = other_active.exists()
-                    other_active.update(enddate=timezone.now().date(), active_employee_key=None)
+                    other_active.update(enddate=timezone.localdate(), active_employee_key=None)
             else:
                 new_employeeid = request.POST.get('new_employeeid', '').strip()
                 new_firstname = request.POST.get('new_firstname', '').strip()
@@ -2504,14 +2531,14 @@ def crew_assignment_detail(request, shifter_id):
                         employmenttype='Contract',
                         onboarding_status='pending',
                         onboarding_requested_by=request.user,
-                        onboarding_requested_on=timezone.now().date(),
+                        onboarding_requested_on=timezone.localdate(),
                     )
                     replacement.set_unusable_password()
                     replacement.save()
                     new_hire_pending = True
 
             if replacement:
-                today = timezone.now().date()
+                today = timezone.localdate()
                 old_assignment.enddate = today
                 old_assignment.save(update_fields=['enddate'])
 
@@ -2576,7 +2603,7 @@ def crew_assignment_detail(request, shifter_id):
                     shifter=shifter, basket=active_row, enddate__isnull=True
                 )
                 members = list(rows)
-                today = timezone.now().date()
+                today = timezone.localdate()
 
                 old_values = {'shifter': shifter.eid, 'crewid': active_basket[0].crewid, 'shiftertype': active_basket[1]}
                 rows.update(enddate=today, active_employee_key=None)
@@ -2625,7 +2652,7 @@ def crew_assignment_detail(request, shifter_id):
             # when the coverage ends (Crew Coverage's own "end" action).
             covering_shifter_id = request.POST.get('covering_shifter_id', '').strip()
             promote_employee_id = request.POST.get('promote_employee_id', '').strip()
-            startdate = request.POST.get('startdate') or timezone.now().date()
+            startdate = request.POST.get('startdate') or timezone.localdate()
             if not isinstance(startdate, date_type):
                 startdate = date_type.fromisoformat(startdate)
             notes = request.POST.get('notes') or None
@@ -2705,7 +2732,7 @@ def crew_assignment_detail(request, shifter_id):
                 elif source.basket_id == getattr(active_row, 'pk', None) and source.positionid_id == dest_position_id:
                     messages.warning(request, f'{source.employee.firstname} {source.employee.lastname} is already there.')
                 else:
-                    today = timezone.now().date()
+                    today = timezone.localdate()
                     old_values = {'crewid': source.crewid_id, 'shiftertype': source.shiftertype, 'positionid': source.positionid_id}
                     source.enddate = today
                     source.save(update_fields=['enddate'])
@@ -2858,7 +2885,7 @@ def person_move(request):
     elif source.basket_id == target.pk and source.positionid_id == position.pk:
         messages.warning(request, f'{source.employee.firstname} {source.employee.lastname} is already there.')
     else:
-        today = timezone.now().date()
+        today = timezone.localdate()
         also = source.also_covers_basket if source.also_covers_basket_id and not also_covers_error(target, source.also_covers_basket) else None
         leader_row = BasketShifter.objects.filter(basket=target, enddate__isnull=True, shifter__isactive=True).select_related('shifter').first()
         old_values = {'basket': str(source.basket_id), 'positionid': source.positionid_id}
@@ -3159,8 +3186,15 @@ def crew_grid(request):
             row_shared = any(a.also_covers_basket_id for occupants in per_col for a in occupants)
             # People currently seated in this position across every crew in the band.
             people_count = sum(len(o) for o in per_col)
+            # The same count split by crew, for the hover on the position name.
+            crew_counts = {}
+            for col, occupants in zip(columns, per_col):
+                name = col['crew'].crewname
+                crew_counts[name] = crew_counts.get(name, 0) + len(occupants)
+            crew_breakdown = [{'crew': n, 'count': c} for n, c in crew_counts.items()]
             for idx, entry in enumerate(entries):
                 entry['people_count'] = people_count
+                entry['crew_breakdown'] = crew_breakdown
                 entry['shared'] = row_shared
                 entry['is_first'] = idx == 0
                 entry['rowspan'] = len(entries)
@@ -3247,7 +3281,7 @@ def crew_coverage(request):
         coverage = get_object_or_404(CrewCoverage, coverageid=request.POST.get('coverage_id'))
         covering_name = f'{coverage.covering_shifter.firstname} {coverage.covering_shifter.lastname}'
         basket_name = _basket_label(coverage.basket)
-        for warning in end_coverage(coverage, timezone.now().date(), request.user):
+        for warning in end_coverage(coverage, timezone.localdate(), request.user):
             messages.warning(request, warning)
         messages.success(request, f'Coverage by {covering_name} on {basket_name} ended.')
 

@@ -18,3 +18,6 @@ holidays>=0.60
 
 # Image validation for profile photo uploads
 Pillow>=10.0.0
+
+# Serves static files (CSS/JS/images) in production
+whitenoise>=6.8,<7

@@ -203,7 +203,7 @@ class BasketShifter(models.Model):
 def sync_user_home(sender, instance, **kwargs):
     """Keeps a shifter's home row in step with their crew and discipline fields.
     Removed in the cleanup step, once the basket table is the only source."""
-    today = timezone.now().date()
+    today = timezone.localdate()
     # A pending hire holds their basket while IT sets up access, as an active one does.
     holds = instance.isactive or instance.onboarding_status == 'pending'
     basket = basket_for(instance.crewid, instance.shiftertype) if holds else None
@@ -219,7 +219,7 @@ def sync_user_home(sender, instance, **kwargs):
 
 def sync_basket_lead(sender, instance, **kwargs):
     """Keeps a second-basket lead's row in step with the BasketLead record."""
-    today = timezone.now().date()
+    today = timezone.localdate()
     basket = basket_for(instance.crewid, instance.shiftertype)
     if basket is None:
         return

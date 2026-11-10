@@ -80,7 +80,9 @@ class SeatPositionTests(TestCase):
                                     roleid=self.miner.roleid, isactive=True, hasaccess=True, is_temporary=False)
             self.add_vacant(m, self.dev_pos)
         resp = self.client.get(reverse('crew_grid'))
-        self.assertContains(resp, 'Jumbo Operator <span class="text-gray-400 font-normal" title="People currently in this position across all crews">(5)</span>', html=False)
+        self.assertContains(resp, 'Jumbo Operator <span class="text-gray-400 font-normal">(5)</span>', html=False)
+        # Hovering the name shows the same count split by crew.
+        self.assertContains(resp, f'Crew {self.crew.crewname}: <span class="font-semibold">5</span>', html=False)
 
 
 class SpareShifterLevelTests(TestCase):

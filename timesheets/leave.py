@@ -48,7 +48,7 @@ def get_operations_employee_type(employee, as_of=None):
     if employee.discipline_id:
         return employee.discipline.name
 
-    as_of = as_of or timezone.now().date()
+    as_of = as_of or timezone.localdate()
     assignment = (
         CrewAssignment.objects
         .filter(employee=employee, startdate__lte=as_of)
@@ -221,7 +221,7 @@ def sync_lieu_ledger_for_employee(employee):
         employeeid=employee, status='Banked', statholidayid__isactive=0,
     ).delete()
 
-    today = timezone.now().date()
+    today = timezone.localdate()
     existing_dates = set(
         LieuDayLedger.objects.filter(employeeid=employee).values_list('statholidayid__statdate', flat=True)
     )

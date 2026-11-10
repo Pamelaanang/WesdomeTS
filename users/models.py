@@ -310,7 +310,7 @@ class CrewCoverage(models.Model):
     @property
     def is_active(self):
         from django.utils import timezone
-        today = timezone.now().date()
+        today = timezone.localdate()
         return self.startdate <= today and (self.enddate is None or self.enddate >= today)
 
 

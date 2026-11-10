@@ -67,6 +67,27 @@ class UserManagementPagesTests(TestCase):
                                 {'last_day': str(timezone.localdate()), 'next': 'https://evil.example/'})
         self.assertRedirects(resp, reverse('user_list'), fetch_redirect_response=False)
 
+    def test_add_and_edit_are_audit_logged(self):
+        from timesheets.models import Auditlog
+        role = Roles.objects.get(rolename='Clerk')
+        self.client.post(reverse('add_employee'), {'employeeid': 'N1', 'firstname': 'New', 'lastname': 'Hire',
+                                                   'phonenumber': '5', 'roleid': role.pk, 'employmenttype': 'Staff'})
+        new = User.objects.get(employeeid='N1')
+        created = Auditlog.objects.get(action='Created', tablename='Employee', recordid=new.eid)
+        self.assertEqual(created.newvalue['role'], 'Clerk')
+        self.client.post(reverse('edit_employee', args=['N1']), {
+            'employeeid': 'N1', 'firstname': 'New', 'lastname': 'Hire', 'phonenumber': '5',
+            'roleid': role.pk, 'employmenttype': 'Contract', 'hasaccess': 'on'})
+        edited = Auditlog.objects.get(action='Edited', tablename='Employee', recordid=new.eid)
+        # Only what changed is recorded.
+        self.assertEqual(edited.oldvalue, {'employmenttype': 'Staff', 'hasaccess': False})
+        self.assertEqual(edited.newvalue, {'employmenttype': 'Contract', 'hasaccess': True})
+        # Saving with no changes adds nothing.
+        self.client.post(reverse('edit_employee', args=['N1']), {
+            'employeeid': 'N1', 'firstname': 'New', 'lastname': 'Hire', 'phonenumber': '5',
+            'roleid': role.pk, 'employmenttype': 'Contract', 'hasaccess': 'on'})
+        self.assertEqual(Auditlog.objects.filter(action='Edited', recordid=new.eid).count(), 1)
+
     def test_other_roles_cannot_open_the_pages(self):
         self.client.force_login(User.objects.get(employeeid='O1'))
         for url in [reverse('user_list'), reverse('user_department', args=[self.ops.pk]), reverse('user_leaving')]:

@@ -102,7 +102,12 @@
             {% for row in band.position_rows %}
             <tr class="hover:bg-amber-50 {% cycle 'bg-white' 'bg-gray-50' %}">
                 {% if row.is_first %}
-                <td rowspan="{{ row.rowspan }}" class="px-4 py-2.5 text-sm font-medium text-gray-700 border-b border-r border-gray-200 align-top">{{ row.position.positionname }} <span class="text-gray-400 font-normal" title="People currently in this position across all crews">({{ row.people_count }})</span></td>
+                <td rowspan="{{ row.rowspan }}" class="px-4 py-2.5 text-sm font-medium text-gray-700 border-b border-r border-gray-200 align-top"><span class="position-hover inline-block cursor-default" tabindex="0">{{ row.position.positionname }} <span class="text-gray-400 font-normal">({{ row.people_count }})</span>
+                    <span class="position-hover-content hidden">
+                        <span class="block text-[10px] uppercase tracking-wide text-slate-300 mb-1">People by crew</span>
+                        {% for c in row.crew_breakdown %}<span class="block">Crew {{ c.crew }}: <span class="font-semibold">{{ c.count }}</span></span>{% endfor %}
+                    </span>
+                </span></td>
                 {% endif %}
                 {% for cell in row.cells %}
                 {# grid-drop-target dropped: drag-and-drop move is disabled, see _grid_action_scripts.html #}
@@ -183,6 +188,32 @@
             document.getElementById('grid-add-row-modal').classList.remove('hidden');
         });
     });
+</script>
+<div id="position-tooltip" role="tooltip" class="hidden fixed z-50 pointer-events-none whitespace-nowrap rounded-lg bg-slate-800 px-3 py-2 text-xs font-normal text-white shadow-lg"></div>
+<script>
+    // "People by crew" on the position name. The tooltip lives outside the
+    // grid (fixed to the window) so the grid's scroll box can't clip it; it
+    // opens below the name, or above when there's no room below.
+    (function () {
+        const tip = document.getElementById('position-tooltip');
+        function show(el) {
+            tip.innerHTML = el.querySelector('.position-hover-content').innerHTML;
+            tip.classList.remove('hidden');
+            const r = el.getBoundingClientRect();
+            const below = r.bottom + 6;
+            const top = below + tip.offsetHeight > window.innerHeight - 8 ? r.top - tip.offsetHeight - 6 : below;
+            tip.style.top = Math.max(8, top) + 'px';
+            tip.style.left = Math.min(r.left, window.innerWidth - tip.offsetWidth - 8) + 'px';
+        }
+        function hide() { tip.classList.add('hidden'); }
+        document.querySelectorAll('.position-hover').forEach(function (el) {
+            el.addEventListener('mouseenter', function () { show(el); });
+            el.addEventListener('focus', function () { show(el); });
+            el.addEventListener('mouseleave', hide);
+            el.addEventListener('blur', hide);
+        });
+        window.addEventListener('scroll', hide, true);
+    })();
 </script>
 <script>window._pageBackLabel = 'Back';</script>
 {% endblock content %}
