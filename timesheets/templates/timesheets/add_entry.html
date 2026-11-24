@@ -31,9 +31,6 @@
             <span>Payroll ID: {{ request.user.employeeid }}</span>
             <span class="font-semibold">Timesheet Month: {{ header.startedat|date:"F Y" }}</span>
             {% if not revision_mode %}<span>Today: {{ today }}</span>{% endif %}
-            <span>Payable: {{ payable_hours }}</span>
-            <span>Non-Payable: {{ non_payable_hours }}</span>
-            <span>Total Hours Logged: {{ hours }}</span>
             <span>Status:
                 {% if revision_mode %}
                 <span class="inline-flex items-center bg-red-100 text-red-700 text-xs font-semibold px-2 py-0.5 rounded-full">Revision Required</span>
@@ -56,6 +53,10 @@
                 </form>
             </span>
             {% endif %}
+        </div>
+        <div class="mt-2 px-4 flex flex-col gap-3">
+            {% include 'timesheets/_payable_metrics_row.html' with total_hours=hours %}
+            {% include 'timesheets/_worked_metrics_row.html' %}
         </div>
     </div>
 </div>

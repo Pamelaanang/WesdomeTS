@@ -88,6 +88,22 @@ class UserManagementPagesTests(TestCase):
             'roleid': role.pk, 'employmenttype': 'Contract', 'hasaccess': 'on'})
         self.assertEqual(Auditlog.objects.filter(action='Edited', recordid=new.eid).count(), 1)
 
+    def test_reset_password_confirms_name_and_phone(self):
+        target = User.objects.get(employeeid='O1')
+        target.phonenumber = '7055550123'
+        target.save()
+        dept_url = reverse('user_department', args=[self.ops.pk])
+        resp = self.client.post(reverse('reset_password', args=['O1']), {'next': dept_url}, follow=True)
+        self.assertContains(resp, 'Password reset has been sent to O1 Smith &amp; phone number: 7055550123')
+        target.refresh_from_db()
+        self.assertTrue(target.is_temporary)
+        # A plain link visit (GET) never resets anyone's password.
+        target.is_temporary = False
+        target.save()
+        self.client.get(reverse('reset_password', args=['O1']))
+        target.refresh_from_db()
+        self.assertFalse(target.is_temporary)
+
     def test_other_roles_cannot_open_the_pages(self):
         self.client.force_login(User.objects.get(employeeid='O1'))
         for url in [reverse('user_list'), reverse('user_department', args=[self.ops.pk]), reverse('user_leaving')]:

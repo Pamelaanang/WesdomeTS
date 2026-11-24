@@ -67,7 +67,7 @@ class MineCaptainDashboardTests(LeaveTestBase):
         account = Account.objects.create(accountcode='DASHACC1', accounttitle='Dash Account')
         opscat = Opscategory.objects.create(categoryname='Dash Ops Regular', isproductive=1)
         header = OperationsHeader.objects.create(
-            shifterid=shifter, shiftdate=timezone.now().date(), shifttype='Day',
+            shifterid=shifter, shiftdate=timezone.localdate(), shifttype='Day',
             crewid=self.crew, overallstatus='Submitted',
         )
         OperationsEntry.objects.create(

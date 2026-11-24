@@ -247,10 +247,10 @@ def user_leaving(request):
 
 @login_required(login_url='login')
 def generate_password(request, employeeid):
-    if request.user.access_level != 1:
+    if request.user.access_level != 1 or request.method != 'POST':
         return redirect('profile')
-    
-    user = User.objects.get(employeeid=employeeid)
+
+    user = get_object_or_404(User, employeeid=employeeid)
     temp_password = ''.join(random.choices(string.ascii_letters + string.digits, k=8))
     user.set_password(temp_password)
     user.is_temporary = True
@@ -259,7 +259,8 @@ def generate_password(request, employeeid):
 
     # TODO: replace with real SNS via Twilio
 
-    print(f"SMS to {user.phonenumber}: The temporary password for {user.firstname} {user.lastname} is {temp_password}")   
+    print(f"SMS to {user.phonenumber}: The temporary password for {user.firstname} {user.lastname} is {temp_password}")
+    messages.success(request, f'Password reset has been sent to {user.firstname} {user.lastname} & phone number: {user.phonenumber}')
     return _back_to_users(request)
 
 @login_required(login_url='login')

@@ -1,7 +1,7 @@
 <p class="text-sm text-gray-700">
-    <span class="border-b border-dotted border-gray-400 cursor-help" title="Hours for entries that are paid out and productive to work.">Regular</span>: <span class="font-bold">{{ regular_hours }}</span>
+    <span class="border-b border-dotted border-gray-400 cursor-help" tabindex="0" data-tip="Hours for entries that are paid out and productive to work.">Regular</span>: <span class="font-bold">{{ regular_hours }}</span>
     &bull;
-    <span class="border-b border-dotted border-gray-400 cursor-help" title="Hours for entries paid out on a stats holiday only.">Stat Worked</span>: <span class="font-bold">{{ stat_worked_hours }}</span>
+    <span class="border-b border-dotted border-gray-400 cursor-help" tabindex="0" data-tip="Hours for entries paid out on a stats holiday only.">Stat Worked</span>: <span class="font-bold">{{ stat_worked_hours }}</span>
     &bull;
-    <span class="border-b border-dotted border-gray-400 cursor-help" title="Hours for entries that are approved overtime hours only.">Overtime</span>: <span class="font-bold">{{ overtime_hours }}</span>
+    <span class="border-b border-dotted border-gray-400 cursor-help" tabindex="0" data-tip="{% if hours_approved %}Overtime hours on this approved sheet.{% else %}Hours booked as overtime. They become approved overtime once the sheet is approved.{% endif %}">{% if hours_approved %}Approved Overtime{% else %}Overtime{% endif %}</span>: <span class="font-bold">{{ overtime_hours }}</span>
 </p>

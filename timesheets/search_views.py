@@ -35,7 +35,7 @@ from .models import (
     BusinessEntry, BusinessHeader, Contract, Crews, EmployeeBonus, MainEntry,
     MainHeader, OperationsBonus, OperationsEntry, OperationsHeader,
 )
-from .views import _payable_hours_split, _stat_info, _worked_hours_breakdown
+from .views import _hours_review_state, _payable_hours_split, _stat_info, _worked_hours_breakdown
 
 SYSADMIN = 1
 PAYROLL = 7
@@ -541,6 +541,7 @@ def system_timesheet_detail(request, kind, pk):
         payable, non_payable, total = _payable_hours_split(counted, cat_field)
         regular, stat_worked, overtime = _worked_hours_breakdown(counted, cat_field, date_field, stat_dates)
         ctx.update({
+            **_hours_review_state(header, entries),
             'entries': entries,
             'employee': header.employeeid,
             'date_field': date_field,

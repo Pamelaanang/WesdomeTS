@@ -51,7 +51,7 @@ class DisciplinaryTests(TestCase):
         line('6', opscategoryid=cls.regular)
         line('6', leavetypeid=cls.suspension)
         line('12', opscategoryid=cls.action)
-        cls.draft_header = OperationsHeader.objects.create(shifterid=cls.shifter, shiftdate=timezone.now().date(),
+        cls.draft_header = OperationsHeader.objects.create(shifterid=cls.shifter, shiftdate=timezone.localdate(),
                                                            shifttype='Night', crewid=crew)
 
     def test_seeded_flags(self):

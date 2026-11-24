@@ -73,7 +73,7 @@
 </div>
 
 <div class="container mx-auto">
-    {% include 'timesheets/_hours_metrics_block.html' %}
+    {% include 'timesheets/_hours_metrics_block.html' with hours_approved=True %}
 </div>
 
 {% endblock content %}

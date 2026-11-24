@@ -37,7 +37,7 @@
             {% endif %}
 
             <p class="font-semibold text-slate-800">{{ sheet.shifterid.firstname }} {{ sheet.shifterid.lastname }}</p>
-            <p class="text-xs text-gray-500 mt-0.5 mb-3">{{ sheet.crewid.crewname }} &mdash; {{ sheet.shifttype }} shift</p>
+            <p class="text-xs text-gray-500 mt-0.5 mb-3">{{ sheet.crewid.crewname }} &mdash; {{ sheet.discipline.name|default:sheet.section|default:"No discipline" }} &mdash; {{ sheet.shifttype }} shift</p>
 
             <p class="text-sm font-medium text-gray-700">{{ sheet.shiftdate|date:"M j, Y" }}</p>
 

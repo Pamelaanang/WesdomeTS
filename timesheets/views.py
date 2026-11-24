@@ -81,6 +81,19 @@ def _payable_hours_split(entries, category_field):
     return payable, non_payable, total
 
 
+def _hours_review_state(header, entries):
+    """For the totals line on a sheet that can be at any stage: the total reads
+    "Total Approved Hours" only once the sheet is approved (Completed), and
+    rejected hours appear once the supervisor has responded (any line approved
+    or rejected, or the sheet sent back or approved)."""
+    # entries may be a queryset or an already-evaluated list
+    responded = (header.overallstatus in ('Completed', 'Revision Required')
+                 or any(e.linestatus in ('Approved', 'Rejected') for e in entries))
+    rejected = sum((e.hoursworked for e in entries if e.linestatus == 'Rejected'), Decimal('0'))
+    return {'hours_approved': header.overallstatus == 'Completed',
+            'rejected_hours': rejected if responded else None}
+
+
 def _worked_hours_breakdown(entries, category_field, date_field, stat_dates):
     """Split an entries queryset's CATEGORY-TABLE hours only (leave is out of
     scope entirely here) into three mutually exclusive totals: overtime (a
@@ -321,6 +334,9 @@ def add_entry(request, pk):
         'workcategories': workcategories,
         'leavetypes': leavetypes,
         'hours': hours,
+        **_hours_review_state(header, entries),
+        **dict(zip(('regular_hours', 'stat_worked_hours', 'overtime_hours'),
+                   _worked_hours_breakdown(entries, 'workcategoryid', 'startdate', stat_dates))),
         'payable_hours': payable_hours,
         'non_payable_hours': non_payable_hours,
         'stat_dates': stat_dates,
@@ -486,6 +502,7 @@ def review_timesheet(request, pk):
         has_resubmission = has_resubmission or bool(row.resubmission_note)
 
     return render(request, 'timesheets/review_timesheet.html', {
+        **_hours_review_state(header, entries),
         'header': header,
         'entries': entries,
         'empdate_submitted': empdate_submitted,
@@ -914,7 +931,7 @@ def payroll_ops_unprocessed(request):
         operationsentry__linestatus='Approved',
         operationsentry__paidat__isnull=True), distinct=True)
     ).select_related(
-        'shifterid', 'crewid', 'coverageid'
+        'shifterid', 'crewid', 'coverageid', 'discipline'
     ).order_by(
         'shiftdate'
     )
@@ -1674,6 +1691,7 @@ def view_timesheet(request, pk):
         entries, 'workcategoryid', 'startdate', stat_dates
     )
     return render(request, 'timesheets/view_timesheet.html', {
+        **_hours_review_state(header, entries),
         'header': header,
         'entries': entries,
         'total_hours': total_hours,
@@ -3358,6 +3376,7 @@ def add_business_entry(request, pk):
         stat_dates, stat_labels = _stat_info()
         this_year = timezone.localdate().year
         return render(request, 'timesheets/add_business_entry.html', {
+            **_hours_review_state(header, entries),
             'header': header,
             'entries': entries,
             'business_categories': Businesscategory.objects.filter(isactive=1),
@@ -3368,6 +3387,8 @@ def add_business_entry(request, pk):
             'stat_dates': stat_dates,
             'stat_labels': stat_labels,
             'revision_mode': True,
+            **dict(zip(('regular_hours', 'stat_worked_hours', 'overtime_hours'),
+                       _worked_hours_breakdown(entries, 'businesscategoryid', 'dateworked', stat_dates))),
             'has_rejected': entries.filter(linestatus='Rejected').exists(),
             'vacation_remaining': leave_rules.get_vacation_remaining(request.user, this_year),
             'floater_available': leave_rules.get_floater_available(request.user, this_year),
@@ -3385,6 +3406,7 @@ def add_business_entry(request, pk):
             entries, 'businesscategoryid', 'dateworked', stat_dates
         )
         return render(request, 'timesheets/add_business_entry.html', {
+            **_hours_review_state(header, entries),
             'header': header,
             'entries': entries,
             'total_hours': total_hours,
@@ -3491,6 +3513,9 @@ def add_business_entry(request, pk):
     would_be_late = timezone.now() > deadline
 
     return render(request, 'timesheets/add_business_entry.html', {
+        **_hours_review_state(header, entries),
+        **dict(zip(('regular_hours', 'stat_worked_hours', 'overtime_hours'),
+                   _worked_hours_breakdown(entries, 'businesscategoryid', 'dateworked', stat_dates))),
         'header': header,
         'entries': entries,
         'business_categories': Businesscategory.objects.filter(isactive=1),
@@ -3755,6 +3780,7 @@ def review_business_timesheet(request, pk):
         has_resubmission = has_resubmission or bool(row.resubmission_note)
 
     return render(request, 'timesheets/review_business_timesheet.html', {
+        **_hours_review_state(header, entries),
         'header': header,
         'entries': entries,
         'total_hours': total_hours,

@@ -370,6 +370,32 @@
             }
         }
     </script>
+<div id="hover-tip" role="tooltip" class="hidden fixed z-[60] pointer-events-none max-w-xs rounded-lg bg-slate-800 px-3 py-2 text-xs text-white shadow-lg"></div>
+<script>
+    // Hover/tap explanations for any element with data-tip. Shows straight away
+    // (unlike the browser's slow title tooltip), on tap/focus on touch screens,
+    // and floats above the page so no scrolling box can clip it.
+    (function () {
+        const tip = document.getElementById('hover-tip');
+        let current = null;
+        function show(el) {
+            current = el;
+            tip.textContent = el.dataset.tip;
+            tip.classList.remove('hidden');
+            const r = el.getBoundingClientRect();
+            let top = r.top - tip.offsetHeight - 6;
+            if (top < 8) top = r.bottom + 6;
+            tip.style.top = top + 'px';
+            tip.style.left = Math.max(8, Math.min(r.left, window.innerWidth - tip.offsetWidth - 8)) + 'px';
+        }
+        function hide() { current = null; tip.classList.add('hidden'); }
+        document.addEventListener('mouseover', e => { const el = e.target.closest('[data-tip]'); if (el && el !== current) show(el); });
+        document.addEventListener('mouseout', e => { const el = e.target.closest('[data-tip]'); if (el && !el.contains(e.relatedTarget)) hide(); });
+        document.addEventListener('focusin', e => { const el = e.target.closest('[data-tip]'); if (el) show(el); });
+        document.addEventListener('focusout', e => { if (e.target.closest('[data-tip]')) hide(); });
+        window.addEventListener('scroll', hide, true);
+    })();
+</script>
 </body>
 
 </html>

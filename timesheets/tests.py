@@ -112,7 +112,7 @@ class LieuEligibilityTests(LeaveTestBase):
 
     def test_lieu_day_banked_when_no_hours_logged(self):
         emp = self.make_user('LIEU1', 6)
-        stat_date = timezone.now().date() - datetime.timedelta(days=1)
+        stat_date = timezone.localdate() - datetime.timedelta(days=1)
         StatHoliday.objects.create(statname='Test Stat', statdate=stat_date, province='ON')
         self.assertEqual(leave_rules.get_lieu_balance(emp), 1)
         self.assertTrue(LieuDayLedger.objects.filter(employeeid=emp, status='Banked').exists())
@@ -120,7 +120,7 @@ class LieuEligibilityTests(LeaveTestBase):
     def test_lieu_day_not_banked_when_hours_logged(self):
         from timesheets.models import BusinessEntry, BusinessHeader
         emp = self.make_user('LIEU2', 6)
-        stat_date = timezone.now().date() - datetime.timedelta(days=1)
+        stat_date = timezone.localdate() - datetime.timedelta(days=1)
         StatHoliday.objects.create(statname='Test Stat', statdate=stat_date, province='ON')
         header = BusinessHeader.objects.create(employeeid=emp, periodmonth=stat_date.month, periodyear=stat_date.year)
         BusinessEntry.objects.create(
@@ -130,14 +130,14 @@ class LieuEligibilityTests(LeaveTestBase):
 
     def test_hourly_worker_never_banks_lieu_even_with_zero_hours(self):
         emp = self.make_user('HOURLY_LIEU', 9)
-        stat_date = timezone.now().date() - datetime.timedelta(days=1)
+        stat_date = timezone.localdate() - datetime.timedelta(days=1)
         StatHoliday.objects.create(statname='Test Stat', statdate=stat_date, province='ON')
         self.assertEqual(leave_rules.get_lieu_balance(emp), 0)
         self.assertFalse(LieuDayLedger.objects.filter(employeeid=emp).exists())
 
     def test_same_date_shared_across_provinces_banks_only_once(self):
         emp = self.make_user('SHAREDDATE1', 6)
-        stat_date = timezone.now().date() - datetime.timedelta(days=1)
+        stat_date = timezone.localdate() - datetime.timedelta(days=1)
         StatHoliday.objects.create(statname='Shared ON', statdate=stat_date, province='ON')
         StatHoliday.objects.create(statname='Shared QC', statdate=stat_date, province='QC')
         self.assertEqual(leave_rules.get_lieu_balance(emp), 1)
@@ -145,7 +145,7 @@ class LieuEligibilityTests(LeaveTestBase):
 
     def test_muted_holiday_prunes_unused_banked_ledger_row(self):
         emp = self.make_user('MUTEPRUNE1', 6)
-        stat_date = timezone.now().date() - datetime.timedelta(days=1)
+        stat_date = timezone.localdate() - datetime.timedelta(days=1)
         sh = StatHoliday.objects.create(statname='Will Be Muted', statdate=stat_date, province='QC')
         self.assertEqual(leave_rules.get_lieu_balance(emp), 1)
 
@@ -156,7 +156,7 @@ class LieuEligibilityTests(LeaveTestBase):
 
     def test_muting_does_not_revoke_an_already_used_lieu_day(self):
         emp = self.make_user('MUTEPRUNE2', 6)
-        stat_date = timezone.now().date() - datetime.timedelta(days=1)
+        stat_date = timezone.localdate() - datetime.timedelta(days=1)
         sh = StatHoliday.objects.create(statname='Will Be Muted After Use', statdate=stat_date, province='QC')
         self.assertEqual(leave_rules.get_lieu_balance(emp), 1)
 
@@ -257,7 +257,7 @@ class OverageValidationTests(LeaveTestBase):
 
     def _make_business_header(self, emp):
         from timesheets.models import BusinessHeader
-        today = timezone.now().date()
+        today = timezone.localdate()
         return BusinessHeader.objects.create(employeeid=emp, periodmonth=today.month, periodyear=today.year, overallstatus='Draft')
 
 
@@ -269,7 +269,7 @@ class LieuConsumptionTests(LeaveTestBase):
         emp.supervisorid = supervisor
         emp.save()
 
-        stat_date = timezone.now().date() - datetime.timedelta(days=1)
+        stat_date = timezone.localdate() - datetime.timedelta(days=1)
         StatHoliday.objects.create(statname='Test Stat', statdate=stat_date, province='ON')
         ledger = LieuDayLedger.objects.create(employeeid=emp, statholidayid=StatHoliday.objects.first())
         self.assertEqual(leave_rules.get_lieu_balance(emp), 1)
@@ -295,7 +295,7 @@ class OperationsLeaveParityTests(LeaveTestBase):
     def test_crew_member_type_derived_from_shifter(self):
         shifter = self.make_user('SHIFT1', 5, shiftertype='Development', crewid=self.crew)
         member = self.make_user('CREW1', 8)
-        CrewAssignment.objects.create(shifter=shifter, employee=member, startdate=timezone.now().date())
+        CrewAssignment.objects.create(shifter=shifter, employee=member, startdate=timezone.localdate())
 
         self.assertEqual(leave_rules.get_operations_employee_type(member), 'Development')
 
@@ -309,12 +309,12 @@ class OperationsLeaveParityTests(LeaveTestBase):
     def test_lieu_day_never_offered_on_ops_sheet(self):
         shifter = self.make_user('SHIFT2', 5, shiftertype='Production', crewid=self.crew)
         member = self.make_user('CREW2', 8, hiredate=datetime.date(self.year, 1, 1))
-        CrewAssignment.objects.create(shifter=shifter, employee=member, startdate=timezone.now().date())
+        CrewAssignment.objects.create(shifter=shifter, employee=member, startdate=timezone.localdate())
 
         c = Client()
         c.force_login(shifter)
         header = OperationsHeader.objects.create(
-            shifterid=shifter, shiftdate=timezone.now().date(), shifttype='Day',
+            shifterid=shifter, shiftdate=timezone.localdate(), shifttype='Day',
             crewid=self.crew, overallstatus='Draft',
         )
         resp = c.get(f'/operations/{header.opsheaderid}/')
@@ -324,12 +324,12 @@ class OperationsLeaveParityTests(LeaveTestBase):
     def test_operations_vacation_overage_blocked(self):
         shifter = self.make_user('SHIFT3', 5, shiftertype='Production', crewid=self.crew)
         member = self.make_user('CREW3', 8, hiredate=datetime.date(self.year, 1, 1))
-        CrewAssignment.objects.create(shifter=shifter, employee=member, startdate=timezone.now().date())
+        CrewAssignment.objects.create(shifter=shifter, employee=member, startdate=timezone.localdate())
 
         c = Client()
         c.force_login(shifter)
         header = OperationsHeader.objects.create(
-            shifterid=shifter, shiftdate=timezone.now().date(), shifttype='Day',
+            shifterid=shifter, shiftdate=timezone.localdate(), shifttype='Day',
             crewid=self.crew, overallstatus='Draft',
         )
         resp = c.post(f'/operations/{header.opsheaderid}/', {
@@ -450,7 +450,7 @@ class BulkApproveTests(LeaveTestBase):
         account = Account.objects.create(accountcode='ACC1', accounttitle='Test Account')
         opscat = Opscategory.objects.create(categoryname='Ops Regular', isproductive=1)
         header = OperationsHeader.objects.create(
-            shifterid=shifter, shiftdate=timezone.now().date(), shifttype='Day',
+            shifterid=shifter, shiftdate=timezone.localdate(), shifttype='Day',
             crewid=self.crew, overallstatus='Submitted',
         )
         entry1 = OperationsEntry.objects.create(
@@ -515,7 +515,7 @@ class BulkApproveTests(LeaveTestBase):
         account = Account.objects.create(accountcode='UIACC1', accounttitle='UI Test Account')
         opscat = Opscategory.objects.create(categoryname='UI Ops Regular', isproductive=1)
         oheader = OperationsHeader.objects.create(
-            shifterid=shifter, shiftdate=timezone.now().date(), shifttype='Day',
+            shifterid=shifter, shiftdate=timezone.localdate(), shifttype='Day',
             crewid=self.crew, overallstatus='Submitted',
         )
         OperationsEntry.objects.create(

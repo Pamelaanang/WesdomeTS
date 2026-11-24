@@ -1,7 +1,19 @@
+{% comment %}
+hours_approved: the sheet is approved, so its total is approved hours.
+rejected_hours: set once the supervisor has responded (None before that).
+{% endcomment %}
 <p class="text-sm text-gray-700">
-    <span class="border-b border-dotted border-gray-400 cursor-help" title="Hours for payable entries.">Payable</span>: <span class="font-bold">{{ payable_hours }}</span>
+    <span class="border-b border-dotted border-gray-400 cursor-help" tabindex="0" data-tip="Hours for payable entries.">Payable</span>: <span class="font-bold">{{ payable_hours }}</span>
     &bull;
-    <span class="border-b border-dotted border-gray-400 cursor-help" title="Hours for entries that are specifically leave-related and not paid out.">Non-Payable</span>: <span class="font-bold">{{ non_payable_hours }}</span>
+    <span class="border-b border-dotted border-gray-400 cursor-help" tabindex="0" data-tip="Hours for entries that are specifically leave-related and not paid out.">Non-Payable</span>: <span class="font-bold">{{ non_payable_hours }}</span>
     &bull;
-    <span class="border-b border-dotted border-gray-400 cursor-help" title="All hours across all entries.">Total Approved Hours</span>: <span class="font-bold">{{ total_hours }}</span>
+    {% if hours_approved %}
+    <span class="border-b border-dotted border-gray-400 cursor-help" tabindex="0" data-tip="All approved hours on this sheet.">Total Approved Hours</span>: <span class="font-bold">{{ total_hours }}</span>
+    {% else %}
+    <span class="border-b border-dotted border-gray-400 cursor-help" tabindex="0" data-tip="All hours across all entries. They become approved hours once the sheet is approved.">Total Hours</span>: <span class="font-bold">{{ total_hours }}</span>
+    {% endif %}
+    {% if rejected_hours is not None %}
+    &bull;
+    <span class="border-b border-dotted border-gray-400 cursor-help" tabindex="0" data-tip="Hours on entries the supervisor rejected. They need fixing or removing before resubmitting.">Rejected</span>: <span class="font-bold {% if rejected_hours %}text-red-600{% endif %}">{{ rejected_hours }}</span>
+    {% endif %}
 </p>
