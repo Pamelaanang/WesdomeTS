@@ -147,6 +147,8 @@ def sync_discipline(sender, instance, **kwargs):
     # Keeps the discipline link in step with the discipline text the app still
     # writes (shiftertype, or section on the operations header). Removed in the
     # cleanup step, once everything reads the link directly.
+    if kwargs.get('raw'):  # loading saved data (loaddata): links are already in it
+        return
     name = getattr(instance, 'shiftertype', None) or getattr(instance, 'section', None)
     instance.discipline = Discipline.objects.filter(name=name).first() if name else None
 
@@ -168,6 +170,8 @@ def basket_for(crew, discipline_name):
 def sync_basket(sender, instance, **kwargs):
     # Keeps the assignment's basket in step with the crew and discipline text the
     # app still writes. Removed in the cleanup step, once everything reads the basket.
+    if kwargs.get('raw'):  # loading saved data (loaddata): links are already in it
+        return
     instance.basket = basket_for(instance.crewid, instance.shiftertype)
 
 
@@ -203,6 +207,8 @@ class BasketShifter(models.Model):
 def sync_user_home(sender, instance, **kwargs):
     """Keeps a shifter's home row in step with their crew and discipline fields.
     Removed in the cleanup step, once the basket table is the only source."""
+    if kwargs.get('raw'):  # loading saved data (loaddata): links are already in it
+        return
     today = timezone.localdate()
     # A pending hire holds their basket while IT sets up access, as an active one does.
     holds = instance.isactive or instance.onboarding_status == 'pending'
@@ -219,6 +225,8 @@ def sync_user_home(sender, instance, **kwargs):
 
 def sync_basket_lead(sender, instance, **kwargs):
     """Keeps a second-basket lead's row in step with the BasketLead record."""
+    if kwargs.get('raw'):  # loading saved data (loaddata): links are already in it
+        return
     today = timezone.localdate()
     basket = basket_for(instance.crewid, instance.shiftertype)
     if basket is None:
