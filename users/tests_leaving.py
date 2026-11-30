@@ -19,7 +19,7 @@ class LeavingBase(TestCase):
     def setUpTestData(cls):
         cls.today = timezone.localdate()
         cls.yesterday = cls.today - datetime.timedelta(days=1)
-        levels = {lvl: Accesslevel.objects.create(accessid=lvl, accessrole=f'L{lvl}')
+        levels = {lvl: Accesslevel.objects.get_or_create(accessid=lvl, defaults={'accessrole': f'L{lvl}'})[0]
                   for lvl in (1, 2, 3, 5, 6, 7, 8, 9)}
         cls.dept = Department.objects.create(departmentname='Ops')
         cls.role = {lvl: Roles.objects.create(rolename=f'Role {lvl}', departmentid=cls.dept, accessid=a)
@@ -234,7 +234,7 @@ class ChangedPagesRenderTests(LeavingBase):
 
 class ShifterProfileCaptainsTests(LeavingBase):
     def test_shifter_profile_lists_every_captain_who_can_approve(self):
-        Accesslevel.objects.create(accessid=4, accessrole='Mine Captain')
+        Accesslevel.objects.get_or_create(accessid=4, defaults={'accessrole': 'Mine Captain'})[0]
         cap_role = Roles.objects.create(rolename='Mine Captain', departmentid=self.dept, accessid_id=4)
         User.objects.create(employeeid='C1', firstname='Ada', lastname='One', phonenumber='0', roleid=cap_role,
                             isactive=True, hasaccess=True, is_temporary=False)

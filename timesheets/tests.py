@@ -26,7 +26,7 @@ class LeaveTestBase(TestCase):
         cls.year = timezone.now().year
 
         cls.accesslevels = {
-            level: Accesslevel.objects.create(accessid=level, accessrole=name)
+            level: Accesslevel.objects.get_or_create(accessid=level, defaults={'accessrole': name})[0]
             for level, name in [
                 (3, 'Supervisor'), (4, 'Mine Captain'), (5, 'Shifter'),
                 (6, 'Business Employee'), (8, 'Miner'), (9, 'Maintenance Crew'),
@@ -38,14 +38,14 @@ class LeaveTestBase(TestCase):
             for level, al in cls.accesslevels.items()
         }
 
-        cls.vacation_type = LeaveType.objects.create(leavetypename='Regular Vacation')
-        cls.floater_type = LeaveType.objects.create(leavetypename='Floater')
-        cls.lieu_type = LeaveType.objects.create(leavetypename='Lieu Day')
-        cls.unpaid_type = LeaveType.objects.create(leavetypename='Unpaid Leave')
+        cls.vacation_type = LeaveType.objects.get_or_create(leavetypename='Regular Vacation')[0]
+        cls.floater_type = LeaveType.objects.get_or_create(leavetypename='Floater')[0]
+        cls.lieu_type = LeaveType.objects.get_or_create(leavetypename='Lieu Day')[0]
+        cls.unpaid_type = LeaveType.objects.get_or_create(leavetypename='Unpaid Leave')[0]
 
-        VacationRatePolicy.objects.create(bucket='ops_staff', effective_year=cls.year, monthly_rate_hours=12)
-        VacationRatePolicy.objects.create(bucket='ops_contract', effective_year=cls.year, monthly_rate_hours=10)
-        VacationRatePolicy.objects.create(bucket='non_operations', effective_year=cls.year, monthly_rate_hours=12)
+        VacationRatePolicy.objects.update_or_create(bucket='ops_staff', effective_year=cls.year, defaults={'monthly_rate_hours': 12})
+        VacationRatePolicy.objects.update_or_create(bucket='ops_contract', effective_year=cls.year, defaults={'monthly_rate_hours': 10})
+        VacationRatePolicy.objects.update_or_create(bucket='non_operations', effective_year=cls.year, defaults={'monthly_rate_hours': 12})
 
         cls.contract = Contract.objects.create(contractcode='TST', contracttitle='Test Contract')
         cls.workcategory = Workcategory.objects.create(categoryname='General', isproductive=1)
@@ -88,13 +88,13 @@ class VacationAllocationTests(LeaveTestBase):
         self.assertEqual(this_year_alloc.allocatedhours, Decimal('144.00'))  # full 12 months
         self.assertEqual(this_year_alloc.isprorated, 0)
 
-        VacationRatePolicy.objects.create(bucket='non_operations', effective_year=self.year + 1, monthly_rate_hours=15)
+        VacationRatePolicy.objects.update_or_create(bucket='non_operations', effective_year=self.year + 1, defaults={'monthly_rate_hours': 15})
         next_year_alloc = leave_rules.get_or_create_vacation_allocation(emp, self.year + 1)
         self.assertEqual(next_year_alloc.allocatedhours, Decimal('180.00'))  # 12 * 15, independent row
         self.assertNotEqual(this_year_alloc.allocationid, next_year_alloc.allocationid)
 
     def test_rate_policy_effective_dating_is_data_only(self):
-        VacationRatePolicy.objects.create(bucket='ops_contract', effective_year=self.year + 1, monthly_rate_hours=12)
+        VacationRatePolicy.objects.update_or_create(bucket='ops_contract', effective_year=self.year + 1, defaults={'monthly_rate_hours': 12})
         self.assertEqual(leave_rules.get_monthly_vacation_rate('ops_contract', self.year), Decimal('10'))
         self.assertEqual(leave_rules.get_monthly_vacation_rate('ops_contract', self.year + 1), Decimal('12'))
 

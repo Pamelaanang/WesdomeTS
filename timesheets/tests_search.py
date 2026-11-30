@@ -16,7 +16,7 @@ from users.models import Accesslevel, Department, Roles, User
 class SearchTestBase(TestCase):
     @classmethod
     def setUpTestData(cls):
-        levels = {lvl: Accesslevel.objects.create(accessid=lvl, accessrole=f'L{lvl}') for lvl in (1, 5, 6, 7, 8, 9)}
+        levels = {lvl: Accesslevel.objects.get_or_create(accessid=lvl, defaults={'accessrole': f'L{lvl}'})[0] for lvl in (1, 5, 6, 7, 8, 9)}
         cls.dept = Department.objects.create(departmentname='Ops Dept')
         cls.other_dept = Department.objects.create(departmentname='Finance')
         roles = {lvl: Roles.objects.create(rolename=f'Role {lvl}', departmentid=cls.dept, accessid=a)

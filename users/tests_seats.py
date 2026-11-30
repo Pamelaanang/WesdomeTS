@@ -10,7 +10,7 @@ from users.models import Accesslevel, CrewAssignment, Department, Position, Role
 class SeatPositionTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        levels = {lvl: Accesslevel.objects.create(accessid=lvl, accessrole=f'L{lvl}') for lvl in (2, 5, 8)}
+        levels = {lvl: Accesslevel.objects.get_or_create(accessid=lvl, defaults={'accessrole': f'L{lvl}'})[0] for lvl in (2, 5, 8)}
         dept = Department.objects.create(departmentname='Ops')
         role = {lvl: Roles.objects.create(rolename=f'Role {lvl}', departmentid=dept, accessid=a) for lvl, a in levels.items()}
         cls.crew = Crews.objects.create(crewname='A')

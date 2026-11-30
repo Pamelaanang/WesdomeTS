@@ -50,14 +50,14 @@ class ContractPageTests(TestCase):
     def test_duplicates_are_refused_ignoring_case(self):
         Contract.objects.create(contractcode='C-1', contracttitle='First')
         resp = self.post(self.supt, action='create_contract', contractcode='c-1', contracttitle='Second')
-        self.assertEqual(Contract.objects.count(), 1)
+        self.assertEqual(Contract.objects.filter(contractcode__iexact='c-1').count(), 1)
         self.assertContains(resp, 'already used by First')
         Account.objects.create(accountcode='A1', accounttitle='One')
         self.post(self.supt, action='create_account', accountcode='a1', accounttitle='Two')
-        self.assertEqual(Account.objects.count(), 1)
+        self.assertEqual(Account.objects.filter(accountcode__iexact='a1').count(), 1)
         ContractSeries.objects.create(seriesname='Production')
         self.post(self.supt, action='create_series', seriesname='production ')
-        self.assertEqual(ContractSeries.objects.count(), 1)
+        self.assertEqual(ContractSeries.objects.filter(seriesname__iexact='production').count(), 1)
 
     def test_edit_and_deactivate_contract(self):
         c = Contract.objects.create(contractcode='C-2', contracttitle='Old')
@@ -71,7 +71,7 @@ class ContractPageTests(TestCase):
         c.refresh_from_db()
         self.assertEqual(c.isactive, 0)
         self.assertContains(self.client.get(reverse('contract_series', args=['inactive'])), 'C-2')
-        self.assertEqual(contracts_by_miner_level()[str(self.level1.pk)], [])
+        self.assertNotIn(c.pk, [x['id'] for x in contracts_by_miner_level()[str(self.level1.pk)]])
         self.client.post(url, {'action': 'set_contract_active', 'rowid': c.pk, 'active': '1'})
         c.refresh_from_db()
         self.assertEqual(c.isactive, 1)

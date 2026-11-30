@@ -11,8 +11,8 @@ from users.models import Accesslevel, Department, Roles, User
 class UserManagementPagesTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        al1 = Accesslevel.objects.create(accessid=1, accessrole='System Admin')
-        al6 = Accesslevel.objects.create(accessid=6, accessrole='Employee')
+        al1 = Accesslevel.objects.get_or_create(accessid=1, defaults={'accessrole': 'System Admin'})[0]
+        al6 = Accesslevel.objects.get_or_create(accessid=6, defaults={'accessrole': 'Employee'})[0]
         cls.ops = Department.objects.create(departmentname='Operations')
         cls.fin = Department.objects.create(departmentname='Finance')
         admin_role = Roles.objects.create(rolename='System Administrator', departmentid=cls.ops, accessid=al1)
