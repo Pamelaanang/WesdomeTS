@@ -1,0 +1,23 @@
+<script>
+    // Forms carry the security (CSRF) token from when the page loaded. Logging in
+    // (even in another tab) gives the browser a new one, so an older page's
+    // token stops matching and its next submit is refused as "stale". Just
+    // before anything is sent, copy the browser's current token into the form.
+    (function () {
+        function currentToken() {
+            const m = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+            return m ? decodeURIComponent(m[1]) : null;
+        }
+        function syncForm(form) {
+            const token = currentToken();
+            if (!token || !form || (form.method || '').toLowerCase() !== 'post') return;
+            form.querySelectorAll('input[name="csrfmiddlewaretoken"]').forEach(function (i) { i.value = token; });
+        }
+        window.currentCsrfToken = currentToken;
+        // Normal submit buttons
+        document.addEventListener('submit', function (e) { syncForm(e.target); }, true);
+        // Scripted submits (form.submit() skips the submit event)
+        const nativeSubmit = HTMLFormElement.prototype.submit;
+        HTMLFormElement.prototype.submit = function () { syncForm(this); return nativeSubmit.call(this); };
+    })();
+</script>

@@ -828,6 +828,7 @@
     function toggleAddRow() {
         document.getElementById('add-row').classList.toggle('hidden');
         document.getElementById('haulage-row').classList.add('hidden');
+        if (typeof updateEditToolbar === 'function') updateEditToolbar();
     }
 
     function toggleHaulage() {
@@ -858,8 +859,7 @@
         return null;
     }
 
-    function saveRow() {
-        if (blockIfRowsOpen()) return;
+    async function saveRow() {
         const emp = document.querySelector('[name="employeeid"]').value;
         const contract = document.querySelector('[name="contractid"]').value;
         const hours = parseFloat(document.querySelector('[name="hoursworked"]').value);
@@ -892,8 +892,22 @@
             return;
         }
         const btn = document.querySelector('#add-row button[onclick="saveRow()"]');
+        // Crew rows still open are saved first, in the background, so nothing
+        // typed in them is lost when the page reloads to show the new row.
+        if (openRowIds().length) {
+            btn.disabled = true;
+            btn.textContent = 'Saving crew rows...';
+            const failed = await saveRows(openRowIds(), true);
+            if (failed || openRowIds().length) {
+                btn.disabled = false;
+                btn.textContent = 'Save';
+                setEditStatus('Fix the rows with red notes, then save the new row again.', true);
+                return;
+            }
+        }
         btn.disabled = true;
         btn.textContent = 'Saving...';
+        reloadingOnPurpose = true;
         document.getElementById('form-action').value = 'add_row';
         document.getElementById('entry-form').submit();
     }
@@ -1019,7 +1033,7 @@
     }
 
     function updateEditToolbar() {
-        const open = openRowIds().length;
+        const open = openRowIds().length + (addRowPending() ? 1 : 0);
         const saveAll = document.getElementById('save-all-btn');
         const editAll = document.getElementById('edit-all-btn');
         if (saveAll) {
@@ -1077,7 +1091,7 @@
 
     function rowFormData(entryId) {
         const data = new FormData();
-        data.append('csrfmiddlewaretoken', document.querySelector('#entry-form [name=csrfmiddlewaretoken]').value);
+        data.append('csrfmiddlewaretoken', (window.currentCsrfToken && window.currentCsrfToken()) || document.querySelector('#entry-form [name=csrfmiddlewaretoken]').value);
         data.append('action', 'edit_row');
         data.append('entryid', entryId);
         EDIT_FIELDS.forEach(name => {
@@ -1123,8 +1137,10 @@
         });
     }
 
-    async function saveRows(entryIds) {
-        if (savingRows || !entryIds.length) return;
+    // keepPage: don't reload at the end (the new-row Save goes on to add its row).
+    // Returns how many rows failed.
+    async function saveRows(entryIds, keepPage) {
+        if (savingRows || !entryIds.length) return 0;
         savingRows = true;
         updateEditToolbar();
         setEditStatus('Saving ' + entryIds.length + ' row' + (entryIds.length === 1 ? '' : 's') + '...');
@@ -1134,11 +1150,11 @@
         }
         savingRows = false;
         const failed = entryIds.length - saved.length;
-        if (!openRowIds().filter(id => !saved.includes(id)).length) {
+        if (!keepPage && !addRowPending() && !openRowIds().filter(id => !saved.includes(id)).length) {
             // Nothing left open: reload so totals and buttons are current.
             reloadingOnPurpose = true;
             window.location.reload();
-            return;
+            return 0;
         }
         if (saved.length) await refreshRows(saved);
         setEditStatus(
@@ -1146,19 +1162,33 @@
             (failed ? failed + ' need' + (failed === 1 ? 's' : '') + ' attention (see the red notes).' : ''),
             failed > 0);
         updateEditToolbar();
+        return failed;
     }
 
     function saveEditRow(entryId) { saveRows([entryId]); }
-    function saveAllRows() { saveRows(openRowIds()); }
+    // Save all also adds a new (guest) row that's been started.
+    function saveAllRows() { addRowPending() ? saveRow() : saveRows(openRowIds()); }
 
-    // Anything that reloads the page would lose open rows, so it waits until they're saved or cancelled.
+    // A new row that's open with someone picked but not yet saved.
+    function addRowPending() {
+        const row = document.getElementById('add-row');
+        const emp = document.getElementById('employee-select');
+        return !!(row && !row.classList.contains('hidden') && emp && emp.value);
+    }
+
+    // Submit, Resubmit and Delete reload the page, which would lose anything
+    // still open, so they wait until it's saved or cancelled.
     function blockIfRowsOpen() {
-        if (!openRowIds().length) return false;
-        alert('Save or cancel your open rows first.');
+        if (!openRowIds().length && !addRowPending()) return false;
+        alert('Save or cancel your open rows first (use Save all).');
         return true;
     }
     window.addEventListener('beforeunload', function (e) {
-        if (openRowIds().length && !savingRows && !reloadingOnPurpose) { e.preventDefault(); e.returnValue = ''; }
+        if ((openRowIds().length || addRowPending()) && !savingRows && !reloadingOnPurpose) { e.preventDefault(); e.returnValue = ''; }
+    });
+    document.addEventListener('DOMContentLoaded', function () {
+        const emp = document.getElementById('employee-select');
+        if (emp) emp.addEventListener('change', updateEditToolbar);
     });
     document.addEventListener('DOMContentLoaded', updateEditToolbar);
 </script>
