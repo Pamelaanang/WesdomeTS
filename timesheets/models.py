@@ -176,7 +176,7 @@ def sync_basket(sender, instance, **kwargs):
 
 
 class BasketShifter(models.Model):
-    """Who runs a basket and whether it's their home. One active row per basket
+    """Who runs a basket and whether it's their home. One active row per basket 
     (its shifter) and one active home per shifter. A second-basket lead is an
     active row with is_home off. Ended rows keep their dates as history."""
     basketshifterid = models.AutoField(db_column='BasketShifterID', primary_key=True)
@@ -618,10 +618,42 @@ class OperationsHeader(models.Model):
     ]
     section = models.CharField(db_column='Section', max_length=20, choices=SECTION_CHOICES, blank=True, null=True)
     discipline = models.ForeignKey(Discipline, models.PROTECT, db_column='DisciplineID', blank=True, null=True)
+    # Set when the sheet was submitted automatically after timing out (72 hours
+    # after it was started), and how many of its lines had no usable remark then,
+    # so the Captain can see it wasn't submitted by the Shifter.
+    autosubmittedat = models.DateTimeField(db_column='AutoSubmittedAt', blank=True, null=True)
+    autosubmit_missing_remarks = models.PositiveIntegerField(db_column='AutoSubmitMissingRemarks', default=0)
+    # Full names of the people whose 0-hour rows were dropped when it timed out.
+    autosubmit_dropped = models.JSONField(db_column='AutoSubmitDropped', default=list, blank=True)
+    # The Captain's note when they sent the whole sheet back to the Shifter.
+    # Cleared when the Shifter resubmits (the Audit Log keeps it).
+    sentbacknote = models.TextField(db_column='SentBackNote', blank=True, null=True)
+    sentbackat = models.DateTimeField(db_column='SentBackAt', blank=True, null=True)
 
     class Meta:
         managed = True
         db_table = 'OperationsHeader'
+
+
+class TimedOutSheet(models.Model):
+    """A crew sheet removed because it timed out with no hours on it. The Shifter
+    is prompted to redo that date and shift until they do, or until the 7-day
+    window for starting a sheet closes (then they're told to contact their Captain)."""
+    timedoutsheetid = models.AutoField(db_column='TimedOutSheetID', primary_key=True)
+    shifterid = models.ForeignKey('users.User', models.DO_NOTHING, db_column='ShifterID', related_name='timed_out_sheets')
+    shiftdate = models.DateField(db_column='ShiftDate')
+    shifttype = models.CharField(db_column='ShiftType', max_length=5)
+    crewid = models.ForeignKey(Crews, models.DO_NOTHING, db_column='CrewID', blank=True, null=True)
+    coverageid = models.ForeignKey('users.CrewCoverage', models.SET_NULL, db_column='CoverageID', blank=True, null=True)
+    removed_header_id = models.IntegerField(db_column='RemovedHeaderID')
+    removedat = models.DateTimeField(db_column='RemovedAt')
+    redoneheader = models.ForeignKey(OperationsHeader, models.SET_NULL, db_column='RedoneHeaderID', blank=True, null=True)
+    redoneat = models.DateTimeField(db_column='RedoneAt', blank=True, null=True)
+    dismissedat = models.DateTimeField(db_column='DismissedAt', blank=True, null=True)
+
+    class Meta:
+        managed = True
+        db_table = 'TimedOutSheet'
 
 
 class OperationsEntry(models.Model):
@@ -629,11 +661,20 @@ class OperationsEntry(models.Model):
     opsheaderid = models.ForeignKey(OperationsHeader, models.DO_NOTHING, db_column='OpsHeaderID')
     employeeid = models.ForeignKey('users.User', models.DO_NOTHING, db_column='EmployeeID')
     contractid = models.ForeignKey(Contract, models.DO_NOTHING, db_column='ContractID')
+    # The contract the Superintendent had assigned this person when the line was
+    # saved. The line may be charged to a different one (e.g. 3 hrs of shuttle
+    # driving on a driller's shift); if so it's tagged "not their assigned contract".
+    assignedcontractid = models.ForeignKey(Contract, models.DO_NOTHING, db_column='AssignedContractID',
+                                           blank=True, null=True, related_name='assigned_on_lines')
     accountid = models.ForeignKey(Account, models.DO_NOTHING, db_column='AccountID', blank=True, null=True)
     opscategoryid = models.ForeignKey(Opscategory, models.DO_NOTHING, db_column='OpsCategoryID', blank=True, null=True)
     leavetypeid = models.ForeignKey('LeaveType', models.DO_NOTHING, db_column='LeaveTypeID', blank=True, null=True)
     hoursworked = models.DecimalField(db_column='HoursWorked', max_digits=5, decimal_places=2)
     remarks = models.TextField(db_column='Remarks', blank=True, null=True)
+    # True while the remark is one preloaded from the person's last submitted
+    # line and the Shifter hasn't changed it or ticked "still accurate" yet.
+    # The sheet can't be submitted while any line has it set.
+    remarks_carried = models.BooleanField(db_column='RemarksCarried', default=False)
     hauledto = models.CharField(db_column='HauledTo', max_length=255, blank=True, null=True)
     tonnesorehauled = models.DecimalField(db_column='TonnesOreHauled', max_digits=8, decimal_places=2, blank=True, null=True)
     tonneswastehauled = models.DecimalField(db_column='TonnesWasteHauled', max_digits=8, decimal_places=2, blank=True, null=True)
@@ -648,6 +689,11 @@ class OperationsEntry(models.Model):
     approvedat_capt = models.DateTimeField(db_column='ApprovedAt_Capt', blank=True, null=True)
     approvedby_capt = models.ForeignKey('users.User', models.DO_NOTHING, db_column='ApprovedBy_Capt', blank=True, null=True, related_name='captain_approved_%(class)s')
     captainnote = models.TextField(db_column='CaptainNote', blank=True, null=True)
+
+    @property
+    def off_assigned_contract(self):
+        """Charged to a contract other than the person's assigned one."""
+        return bool(self.assignedcontractid_id and self.contractid_id != self.assignedcontractid_id)
 
     class Meta:
         managed = True

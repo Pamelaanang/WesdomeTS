@@ -1,7 +1,7 @@
 import datetime
 from decimal import Decimal
 
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -171,6 +171,7 @@ class LieuEligibilityTests(LeaveTestBase):
         self.assertEqual(ledger.status, 'Used')
 
 
+@override_settings(OPERATIONS_ONLY=False)  # on-hold workflow; keep it tested
 class ApprovalDeductionTests(LeaveTestBase):
     """Verifies balances only reflect approved entries, never draft/pending/rejected."""
 
@@ -212,6 +213,7 @@ class ApprovalDeductionTests(LeaveTestBase):
         self.assertEqual(leave_rules.get_vacation_approved_hours(emp, self.year), 0)
 
 
+@override_settings(OPERATIONS_ONLY=False)  # on-hold workflow; keep it tested
 class OverageValidationTests(LeaveTestBase):
     def test_vacation_overage_blocked_for_business_employee(self):
         emp = self.make_user('OVER1', 6, hiredate=datetime.date(self.year, 1, 1))
@@ -261,6 +263,7 @@ class OverageValidationTests(LeaveTestBase):
         return BusinessHeader.objects.create(employeeid=emp, periodmonth=today.month, periodyear=today.year, overallstatus='Draft')
 
 
+@override_settings(OPERATIONS_ONLY=False)  # on-hold workflow; keep it tested
 class LieuConsumptionTests(LeaveTestBase):
     def test_lieu_day_consumed_on_business_approval(self):
         from timesheets.models import BusinessEntry, BusinessHeader
@@ -340,6 +343,7 @@ class OperationsLeaveParityTests(LeaveTestBase):
         self.assertEqual(OperationsEntry.objects.filter(opsheaderid=header).count(), 0)
 
 
+@override_settings(OPERATIONS_ONLY=False)  # on-hold workflow; keep it tested
 class BulkApproveTests(LeaveTestBase):
     """Bulk-approve lets a reviewer check several still-pending entries and
     approve them in one request, alongside (not instead of) the existing
@@ -530,6 +534,7 @@ class BulkApproveTests(LeaveTestBase):
         self.assertIn('Bulk Approve Selected', html3)
 
 
+@override_settings(OPERATIONS_ONLY=False)  # on-hold workflow; keep it tested
 class SupervisorApprovedMonthWorkOrderColumnTests(LeaveTestBase):
     """supervisor_approved_month.html serves both Maintenance (MainEntry, has
     a real Work Order/SAP ID field) and Business (BusinessEntry, no such

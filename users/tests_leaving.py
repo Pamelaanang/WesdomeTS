@@ -2,7 +2,7 @@
 import datetime
 from decimal import Decimal
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -106,6 +106,7 @@ class RecordLeavingTests(LeavingBase):
         self.assertIsNone(self.miner.terminationdate)
 
 
+@override_settings(OPERATIONS_ONLY=False)  # on-hold workflow; keep it tested
 class AccessAfterLastDayTests(LeavingBase):
     def test_past_last_day_only_personal_pages(self):
         self.supervisor.terminationdate = self.yesterday

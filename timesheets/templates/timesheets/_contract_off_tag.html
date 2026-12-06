@@ -1,0 +1,2 @@
+{% comment %}After a crew line's contract code: marks a line charged to a contract other than the person's assigned one. Expects: entry{% endcomment %}
+{% if entry.off_assigned_contract %}<span class="ml-1 inline-block rounded bg-sky-100 px-1.5 py-0.5 text-[10px] font-semibold text-sky-800 whitespace-nowrap" data-tip="Charged to a different contract than the one assigned by the Superintendent ({{ entry.assignedcontractid.contractcode }}). See the remark for why.">Not their assigned contract ({{ entry.assignedcontractid.contractcode }})</span>{% endif %}

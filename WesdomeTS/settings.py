@@ -59,8 +59,15 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'users.leaving.LeavingAccessMiddleware',
+    'users.operations_only.OperationsOnlyMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+
+# Operations-only mode (Nov 2026): Mine Maintenance and the non-operations
+# departments are on hold. Their menus are hidden and pages blocked; nothing is
+# deleted. Set OPERATIONS_ONLY=False in .env to switch them back on.
+# See users/operations_only.py.
+OPERATIONS_ONLY = os.getenv('OPERATIONS_ONLY', 'True') == 'True'
 
 ROOT_URLCONF = 'WesdomeTS.urls'
 
@@ -75,6 +82,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'users.operations_only.context',
             ],
         },
     },

@@ -29,7 +29,41 @@ tells openRejectModal() which review URL and next-redirect to submit to.
     </div>
 </div>
 
+<div id="sendback-modal" class="fixed inset-0 bg-black/50 hidden z-50 flex items-center justify-center">
+    <div class="bg-white rounded-xl p-6 w-96 shadow-xl">
+        <h3 class="font-semibold text-gray-800 mb-1">Send Whole Sheet Back</h3>
+        <p class="text-xs text-gray-500 mb-3">Required: tell the Shifter what to fix or who to add. Every line you haven't approved goes back to them with this note.</p>
+        <form method="POST" id="sendback-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="send_back">
+            <input type="hidden" name="next" id="sendback-next">
+            <textarea name="sentbacknote" id="sendback-note" rows="4" required
+                placeholder="e.g. Add John Smith back, he worked 12 hrs"
+                class="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:border-[#28348A] resize-none"></textarea>
+            <div class="flex gap-2 justify-end">
+                <button type="button" onclick="closeSendBackModal()"
+                    class="text-sm px-4 py-2 border border-gray-300 rounded-lg text-gray-600 hover:bg-gray-50">Cancel</button>
+                <button type="submit" class="text-sm px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700">Send Back</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
+function openSendBackModal(reviewUrl, nextUrl) {
+    document.getElementById('sendback-form').action = reviewUrl;
+    document.getElementById('sendback-next').value = nextUrl || '';
+    document.getElementById('sendback-note').value = '';
+    document.getElementById('sendback-modal').classList.remove('hidden');
+    document.getElementById('sendback-note').focus();
+}
+function closeSendBackModal() {
+    document.getElementById('sendback-modal').classList.add('hidden');
+}
+document.getElementById('sendback-modal').addEventListener('click', function(e) {
+    if (e.target === this) closeSendBackModal();
+});
+
 function openRejectModal(entryId, reviewUrl, nextUrl) {
     document.getElementById('modal-entry-id').value = entryId;
     document.getElementById('modal-next').value = nextUrl || '';

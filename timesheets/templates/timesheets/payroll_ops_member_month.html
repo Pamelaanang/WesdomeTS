@@ -61,7 +61,7 @@
                     <td class="p-2">{{ entry.opsheaderid.shiftdate|date:"M j, Y" }}</td>
                     <td class="p-2">{{ entry.opsheaderid.shifterid.firstname }} {{ entry.opsheaderid.shifterid.lastname }}</td>
                     <td class="p-2">{{ entry.opsheaderid.crewid.crewname }}</td>
-                    <td class="p-2">{{ entry.contractid.contractcode }}</td>
+                    <td class="p-2">{{ entry.contractid.contractcode }}{% include 'timesheets/_contract_off_tag.html' %}</td>
                     <td class="p-2">{{ entry.accountid.accountcode|default:"—" }}</td>
                     <td class="p-2">{% include 'timesheets/_ops_category_cell.html' %}</td>
                     <td class="p-2">{{ entry.hoursworked }}</td>

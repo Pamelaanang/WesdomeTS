@@ -119,7 +119,7 @@
     </div>
 
     {% else %}
-    <form method="POST" id="entry-form">
+    <form method="POST" id="entry-form" data-arrow-nav>
         {% csrf_token %}
         <input type="hidden" name="action" id="form-action" value="">
         <input type="hidden" name="entryid" id="form-entryid" value="">

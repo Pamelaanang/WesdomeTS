@@ -84,7 +84,7 @@
                     {% if entry.paidat %}bg-green-50{% else %}hover:bg-gray-50{% endif %}">
                     <td class="p-2">{{ entry.employeeid.employeeid }}</td>
                     <td class="p-2">{{ entry.employeeid.firstname }} {{ entry.employeeid.lastname }}</td>
-                    <td class="p-2">{{ entry.contractid.contractcode }}</td>
+                    <td class="p-2">{{ entry.contractid.contractcode }}{% include 'timesheets/_contract_off_tag.html' %}</td>
                     <td class="p-2">{{ entry.accountid.accountcode|default:"—" }}</td>
                     <td class="p-2">{% include 'timesheets/_ops_category_cell.html' %}</td>
                     <td class="p-2">{{ entry.hoursworked }}</td>

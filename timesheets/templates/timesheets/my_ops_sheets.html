@@ -25,6 +25,32 @@
     <p class="text-center text-sm text-gray-500 mt-1"><span class="font-semibold text-gray-700">CREW SHEETS:</span> Your daily crew sheets. Click a card to open.</p>
 </div>
 
+{% if redo_prompts %}
+<div class="container mx-auto mb-6 flex flex-col gap-2" id="redo-prompts">
+    {% for p in redo_prompts %}
+    <div class="flex flex-wrap items-center gap-3 text-sm px-4 py-3 rounded-xl {% if p.can_redo %}bg-amber-50 border border-amber-200 text-amber-900{% else %}bg-red-50 border border-red-200 text-red-800{% endif %}">
+        <i class="fa-solid fa-clock-rotate-left"></i>
+        <span class="flex-1">
+            Your <strong>{{ p.shifttype }}</strong> sheet for <strong>{{ p.shiftdate|date:"M j, Y" }}</strong>{% if p.crewid %} (Crew {{ p.crewid.crewname }}){% endif %}
+            timed out with no hours on it and was removed.
+            {% if p.can_redo %}Please redo it.{% else %}It's now too late to start a sheet for that day. Contact your Captain.{% endif %}
+        </span>
+        {% if p.can_redo %}
+        <a href="{% url 'new_ops_sheet' %}?date={{ p.shiftdate|date:'Y-m-d' }}&shift={{ p.shifttype }}"
+            class="bg-[#28348A] text-white text-xs px-3 py-1.5 rounded-lg hover:opacity-90">Redo this sheet</a>
+        {% else %}
+        <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="dismiss_timeout">
+            <input type="hidden" name="timedoutsheetid" value="{{ p.timedoutsheetid }}">
+            <button type="submit" class="border border-red-300 text-xs px-3 py-1.5 rounded-lg hover:bg-red-100 cursor-pointer">I've told my Captain</button>
+        </form>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
 <div class="container mx-auto mb-8">
     <div class="flex flex-wrap gap-4">
         {% for sheet in sheets %}

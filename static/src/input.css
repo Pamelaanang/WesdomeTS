@@ -13,11 +13,30 @@
 
 /* Customizing Tailwind v4 components using standard CSS nested under @utility or native layers */
 @layer components {
+  /* The menu slides in over the page from the hamburger button and closes on a
+     click outside it, so sheets get the full width. */
   .sidenav {
-    @apply h-screen fixed z-10 top-0 left-0 bg-wesdome-gray w-[200px] md:w-[280px] border-r border-gray-300 shadow-xl;
+    @apply h-screen fixed z-40 top-0 left-0 bg-wesdome-gray w-[260px] md:w-[280px] border-r border-gray-300 shadow-xl;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    transform: translateX(-100%);
+    visibility: hidden;
+    transition: transform 0.2s ease, visibility 0s linear 0.2s;
+  }
+
+  .sidenav.open {
+    transform: translateX(0);
+    visibility: visible;
+    transition: transform 0.2s ease, visibility 0s;
+  }
+
+  .nav-backdrop {
+    @apply fixed inset-0 z-30 bg-black/20;
+  }
+
+  .nav-toggle {
+    @apply fixed z-20 top-3 left-3 w-10 h-10 rounded-full bg-white shadow border border-gray-200 flex items-center justify-center text-gray-800 cursor-pointer hover:bg-gray-50;
   }
 
   .sidenav a {
@@ -69,6 +88,6 @@
   }
 
   .main-content {
-    @apply ml-[200px] md:ml-[280px] p-4 md:p-8;
+    @apply px-4 pb-4 pt-16 md:px-8 md:pb-8;
   }
 }

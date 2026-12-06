@@ -12,7 +12,13 @@
 </head>
 
 <body class="bg-gray-100 font-sans">
-    <nav class="sidenav flex flex-col">
+    {% if user.is_authenticated %}
+    <button type="button" id="nav-toggle" class="nav-toggle" aria-label="Open menu" aria-controls="sidenav" aria-expanded="false">
+        <i class="fa-solid fa-bars"></i>
+    </button>
+    <div id="nav-backdrop" class="nav-backdrop hidden"></div>
+    {% endif %}
+    <nav id="sidenav" class="sidenav flex flex-col" aria-label="Main menu">
         <!-- Pinned logo -->
         <div class="flex justify-center py-6 px-4">
             <img src="{% static 'images/wesdome_logo.png' %}" alt="Wesdome" class="w-28">
@@ -42,7 +48,7 @@
             {% endif %}
 
             <!-- My Employees accordion: Superintendent (2) and Supervisor (3) -->
-            {% if al == 2 or al == 3 %}
+            {% if al == 2 or al == 3 and not on_hold %}
             <button onclick="toggleAccordion('menu-employees')" class="accordion-btn">
                 <span class="flex items-center gap-3"><i class="fa-solid fa-people-group"></i> My Employees</span>
                 <i class="fa-solid fa-chevron-right accordion-icon transition-transform duration-200"></i>
@@ -176,7 +182,7 @@
                 <i class="fa-solid fa-chevron-right accordion-icon transition-transform duration-200"></i>
             </button>
             <div id="menu-unprocessed" class="hidden flex flex-col">
-                <a href="{% url 'payroll_unprocessed' %}" class="flex items-center gap-3 pl-10 py-2 text-[13px] text-gray-700 {% if request.resolver_match.url_name in 'payroll_unprocessed,payroll_unprocessed_dept,payroll_unprocessed_review' %}font-semibold{% endif %}"><i class="fa-solid fa-building-user"></i> Maintenance</a>
+                {% if not ops_only %}<a href="{% url 'payroll_unprocessed' %}" class="flex items-center gap-3 pl-10 py-2 text-[13px] text-gray-700 {% if request.resolver_match.url_name in 'payroll_unprocessed,payroll_unprocessed_dept,payroll_unprocessed_review' %}font-semibold{% endif %}"><i class="fa-solid fa-building-user"></i> Maintenance</a>{% endif %}
                 <a href="{% url 'payroll_business_unprocessed' %}" class="flex items-center gap-3 pl-10 py-2 text-[13px] text-gray-700 {% if request.resolver_match.url_name in 'payroll_business_unprocessed,payroll_business_unprocessed_dept,payroll_business_unprocessed_review' %}font-semibold{% endif %}"><i class="fa-solid fa-briefcase"></i> Business</a>
                 <a href="{% url 'payroll_ops_unprocessed' %}" class="flex items-center gap-3 pl-10 py-2 text-[13px] text-gray-700 {% if request.resolver_match.url_name in 'payroll_ops_unprocessed,payroll_ops_sheet' %}font-semibold{% endif %}"><i class="fa-solid fa-hard-hat"></i> Daily Crew</a>
             </div>
@@ -193,7 +199,7 @@
                 <i class="fa-solid fa-chevron-right accordion-icon transition-transform duration-200"></i>
             </button>
             <div id="menu-processed" class="hidden flex flex-col">
-                <a href="{% url 'payroll_processed_maintenance' %}" class="flex items-center gap-3 pl-10 py-2 text-[13px] text-gray-700 {% if request.resolver_match.url_name in 'payroll_processed_maintenance,payroll_processed_maintenance_employee,payroll_processed_maintenance_month' %}font-semibold{% endif %}"><i class="fa-solid fa-building-user"></i> Maintenance</a>
+                {% if not ops_only %}<a href="{% url 'payroll_processed_maintenance' %}" class="flex items-center gap-3 pl-10 py-2 text-[13px] text-gray-700 {% if request.resolver_match.url_name in 'payroll_processed_maintenance,payroll_processed_maintenance_employee,payroll_processed_maintenance_month' %}font-semibold{% endif %}"><i class="fa-solid fa-building-user"></i> Maintenance</a>{% endif %}
                 <a href="{% url 'payroll_processed_business' %}" class="flex items-center gap-3 pl-10 py-2 text-[13px] text-gray-700 {% if request.resolver_match.url_name in 'payroll_processed_business,payroll_processed_business_dept,payroll_processed_business_employee,payroll_processed_business_month' %}font-semibold{% endif %}"><i class="fa-solid fa-briefcase"></i> Business Unit</a>
             </div>
             <button onclick="toggleAccordion('menu-crew')" class="accordion-btn">
@@ -224,14 +230,14 @@
             {% endif %}
 
             <!-- Personal timesheets flat links: Maintenance Crew (9) only -->
-            {% if al == 9 %}
+            {% if al == 9 and not on_hold %}
             <a href="{% url 'my_drafts' %}" class="flex items-center gap-3"><i class="fa-solid fa-file-pen"></i> My Drafts</a>
             <a href="{% url 'my_timesheets_approved' %}" class="flex items-center gap-3"><i class="fa-solid fa-circle-check"></i> My Approved</a>
             <a href="{% url 'my_timesheets_paid' %}" class="flex items-center gap-3"><i class="fa-solid fa-money-check-dollar"></i> My Paid</a>
             {% endif %}
 
             <!-- Personal timesheets flat links: Business Unit Employee (6) only -->
-            {% if al == 6 %}
+            {% if al == 6 and not on_hold %}
             <a href="{% url 'my_business_drafts' %}" class="flex items-center gap-3"><i class="fa-solid fa-file-pen"></i> My Drafts</a>
             <a href="{% url 'my_business_approved' %}" class="flex items-center gap-3"><i class="fa-solid fa-circle-check"></i> Approved and Paid</a>
             <a href="{% url 'my_bonuses' %}" class="flex items-center gap-3"><i class="fa-solid fa-gift"></i> My Bonuses</a>
@@ -344,6 +350,91 @@
                 }
             }
         });
+
+        // Hamburger menu: opens over the page, closes on a click outside it,
+        // on Esc, or when a menu link is followed.
+        (function () {
+            var nav = document.getElementById('sidenav');
+            var toggle = document.getElementById('nav-toggle');
+            var backdrop = document.getElementById('nav-backdrop');
+            if (!nav || !toggle) return;
+            function setOpen(open) {
+                nav.classList.toggle('open', open);
+                backdrop.classList.toggle('hidden', !open);
+                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+            }
+            toggle.addEventListener('click', function (e) {
+                e.stopPropagation();
+                setOpen(!nav.classList.contains('open'));
+            });
+            document.addEventListener('click', function (e) {
+                if (nav.classList.contains('open') && !nav.contains(e.target)) setOpen(false);
+            });
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape' && nav.classList.contains('open')) setOpen(false);
+            });
+            window.addEventListener('pageshow', function () { setOpen(false); });
+        })();
+
+        // Arrow keys move between fields on entry sheets (any container marked
+        // data-arrow-nav), like a spreadsheet:
+        //  ← →  previous/next field. In a text box only once the cursor is at
+        //       the start/end of the text, so editing text still works.
+        //  ↑ ↓  same column in the row above/below, from text and number boxes
+        //       (so hours aren't changed by accident). Dropdowns and dates keep
+        //       their normal arrow behaviour for ↑ ↓; dates also keep ← →.
+        (function () {
+            const FIELDS = 'input:not([type=hidden]):not([type=submit]):not([type=button]), select, textarea';
+            function usable(el) { return !el.disabled && !el.readOnly && !el.closest('.hidden'); }
+            function fieldsIn(root) { return Array.from(root.querySelectorAll(FIELDS)).filter(usable); }
+            function focusField(el) {
+                el.focus();
+                if (el.select && (el.type === 'text' || el.type === 'number')) el.select();
+            }
+            function atEdge(el, dir) {
+                let start, end;
+                try { start = el.selectionStart; end = el.selectionEnd; } catch (_) { return true; }
+                if (start === null || start === undefined) return true;   // number boxes report none
+                if (start !== end) return false;
+                return dir < 0 ? start === 0 : end === el.value.length;
+            }
+            function rowField(el, dir, root) {
+                const row = el.closest('tr');
+                if (!row) return null;
+                const rows = Array.from(root.querySelectorAll('tr')).filter(r => !r.closest('.hidden') && fieldsIn(r).length);
+                let i = rows.indexOf(row) + dir;
+                const target = rows[i];
+                if (!target) return null;
+                const cell = el.closest('td, th');
+                const col = cell ? cell.cellIndex : -1;
+                const sameCol = col >= 0 && target.cells[col] ? fieldsIn(target.cells[col])[0] : null;
+                if (sameCol) return sameCol;
+                const here = fieldsIn(row).indexOf(el), there = fieldsIn(target);
+                return there[Math.min(Math.max(here, 0), there.length - 1)] || null;
+            }
+            document.addEventListener('keydown', function (e) {
+                if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+                if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+                const el = e.target;
+                const root = el.closest && el.closest('[data-arrow-nav]');
+                if (!root || !el.matches(FIELDS)) return;
+                const tag = el.tagName, type = (el.type || '').toLowerCase();
+                if (tag === 'TEXTAREA' || type === 'date') return;
+                let next = null;
+                if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                    const dir = e.key === 'ArrowLeft' ? -1 : 1;
+                    if (tag === 'INPUT' && type !== 'checkbox' && type !== 'radio' && !atEdge(el, dir)) return;
+                    const all = fieldsIn(root);
+                    next = all[all.indexOf(el) + dir];
+                } else {
+                    if (tag === 'SELECT') return;
+                    next = rowField(el, e.key === 'ArrowUp' ? -1 : 1, root);
+                    if (type === 'number') e.preventDefault();   // never nudge the value
+                }
+                if (next) { e.preventDefault(); focusField(next); }
+            });
+        })();
 
         function toggleAccordion(id) {
             const menu = document.getElementById(id);

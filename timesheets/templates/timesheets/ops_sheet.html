@@ -71,14 +71,14 @@
         <div class="flex flex-wrap gap-4 justify-center items-end">
             <div class="flex flex-col gap-1">
                 <label class="text-xs text-gray-500">Shift Date</label>
-                <input type="date" name="shiftdate" value="{% now 'Y-m-d' %}" max="{% now 'Y-m-d' %}" required
+                <input type="date" name="shiftdate" value="{% if redo_date %}{{ redo_date }}{% else %}{% now 'Y-m-d' %}{% endif %}" max="{% now 'Y-m-d' %}" required
                     class="border border-gray-300 rounded px-3 py-1.5 text-sm">
             </div>
             <div class="flex flex-col gap-1">
                 <label class="text-xs text-gray-500">Shift</label>
                 <select name="shifttype" class="border border-gray-300 rounded px-3 py-1.5 text-sm">
                     <option value="Day">Day</option>
-                    <option value="Night">Night</option>
+                    <option value="Night" {% if redo_shift == 'Night' %}selected{% endif %}>Night</option>
                 </select>
             </div>
             <div class="flex flex-col gap-1">
@@ -178,7 +178,12 @@
 {% elif header.overallstatus == 'Revision Required' %}
 <div class="container mx-auto mt-2 px-4">
     <div class="bg-orange-50 border border-orange-400 text-orange-800 text-sm rounded px-4 py-2">
+        {% if header.sentbacknote %}
+        <p><i class="fa-solid fa-rotate-left mr-1"></i> <strong>The captain sent the whole sheet back{% if header.sentbackat %} on {{ header.sentbackat|date:"M j, g:i A" }}{% endif %}:</strong> {{ header.sentbacknote }}</p>
+        <p class="mt-1 text-xs">Fix what's asked and add anyone missing with + Add Row. Use Edit all, then Save all to re-save the returned lines, then resubmit.</p>
+        {% else %}
         <i class="fa-solid fa-triangle-exclamation mr-1"></i> The captain has requested revisions. Review the notes on rejected entries below, remove and correct them, then resubmit.
+        {% endif %}
     </div>
 </div>
 {% elif header.overallstatus == 'Completed' %}
@@ -196,7 +201,7 @@
 
 <!-- ENTRY SECTION -->
 <div class="container mx-auto p-4 bg-white rounded-2xl shadow mt-6">
-    <form method="POST" id="entry-form">
+    <form method="POST" id="entry-form" data-arrow-nav>
         {% csrf_token %}
         <input type="hidden" name="action" id="form-action" value="">
         <input type="hidden" name="entryid" id="form-entryid" value="">
@@ -244,7 +249,7 @@
                     {% endif %}
                         <td class="p-2"><div>{{ entry.employeeid.firstname }} {{ entry.employeeid.lastname }}</div><div class="text-gray-400 text-xs">{{ entry.employeeid.employeeid }}</div></td>
                         <td class="p-2">
-                            <div class="font-medium">{{ entry.contractid.contractcode }}</div>
+                            <div class="font-medium">{{ entry.contractid.contractcode }}{% include 'timesheets/_contract_off_tag.html' %}</div>
                             {% if entry.contractid.contracttitle %}<div class="text-gray-400 text-xs">{{ entry.contractid.contracttitle }}</div>{% endif %}
                         </td>
                         <td class="p-2">
@@ -266,7 +271,7 @@
                             {% if entry.longholefootage %}LH: {{ entry.longholefootage }}ft{% endif %}
                             {% if not entry.hauledto and not entry.tonnesorehauled and not entry.tonneswastehauled and not entry.lowgradehauled and not entry.tonnesoreskipped and not entry.tonneswasteskipped and not entry.lowgradeskipped and not entry.longholefootage %}—{% endif %}
                         </td>
-                        <td class="p-2">{{ entry.remarks|default:"—" }}</td>
+                        <td class="p-2" id="remarks-cell-{{ entry.opsentryid }}">{{ entry.remarks|default:"—" }}{% if entry.remarks_carried %}<span class="ml-1 inline-block px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-semibold" data-tip="Preloaded from their last shift. Change it, or tick &quot;still accurate&quot; when editing.">from last shift</span>{% endif %}</td>
                         {% if header.overallstatus == 'Revision Required' %}
                         <td class="p-2">
                             {% if entry.linestatus == 'Approved' %}<span class="text-green-700 font-semibold">Approved</span>
@@ -312,12 +317,19 @@
                             <select id="contract-edit-{{ entry.opsentryid }}"
                                 onchange="onEditContractChange('{{ entry.opsentryid }}')"
                                 class="border rounded px-1 py-1 w-full text-xs">
+                                {% if entry.contract_choices %}<optgroup label="Their level">
                                 {% for c in entry.contract_choices %}
                                 <option value="{{ c.id }}" {% if c.id == entry.contractid_id %}selected{% endif %}>{{ c.label }}</option>
                                 {% endfor %}
+                                </optgroup>{% endif %}
+                                <optgroup label="Other contracts">
+                                {% for c in entry.contract_other_choices %}
+                                <option value="{{ c.id }}" {% if c.id == entry.contractid_id %}selected{% endif %}>{{ c.label }}</option>
+                                {% endfor %}
+                                </optgroup>
                             </select>
                             <p id="contract-info-edit-{{ entry.opsentryid }}" class="text-xs text-[#28348A] mt-0.5 leading-tight"></p>
-                            <p id="contract-locked-note-edit-{{ entry.opsentryid }}" class="hidden text-[10px] text-gray-400 mt-0.5 italic">Assigned by Superintendent</p>
+                            <p id="contract-locked-note-edit-{{ entry.opsentryid }}" class="hidden text-[10px] text-sky-700 mt-0.5 font-semibold" data-assigned="{{ entry.employeeid.contractid_id|default:'' }}" data-assigned-code="{{ entry.employeeid.contractid.contractcode|default:'' }}"></p>
                         </td>
                         <td class="p-2">
                             <select id="account-edit-{{ entry.opsentryid }}" class="border rounded px-1 py-1 w-full text-xs">
@@ -355,7 +367,13 @@
                         </td>
                         <td class="p-2">
                             <input type="text" id="remarks-edit-{{ entry.opsentryid }}" value="{{ entry.remarks|default:'' }}"
-                                placeholder="Optional" class="border rounded px-1 py-1 w-full text-xs">
+                                placeholder="Required" class="border rounded px-1 py-1 w-full text-xs">
+                            {% if entry.remarks_carried %}
+                            <label class="flex items-center gap-1 mt-1 text-[11px] text-amber-800">
+                                <input type="checkbox" id="remarksok-edit-{{ entry.opsentryid }}"> Still accurate
+                                <span class="text-amber-600">(from last shift)</span>
+                            </label>
+                            {% endif %}
                         </td>
                         <td class="p-2">
                             <div class="flex flex-col gap-1">
@@ -389,12 +407,19 @@
                             <select id="contract-edit-{{ entry.opsentryid }}"
                                 onchange="onEditContractChange('{{ entry.opsentryid }}')"
                                 class="border rounded px-1 py-1 w-full text-xs">
+                                {% if entry.contract_choices %}<optgroup label="Their level">
                                 {% for c in entry.contract_choices %}
                                 <option value="{{ c.id }}" {% if c.id == entry.contractid_id %}selected{% endif %}>{{ c.label }}</option>
                                 {% endfor %}
+                                </optgroup>{% endif %}
+                                <optgroup label="Other contracts">
+                                {% for c in entry.contract_other_choices %}
+                                <option value="{{ c.id }}" {% if c.id == entry.contractid_id %}selected{% endif %}>{{ c.label }}</option>
+                                {% endfor %}
+                                </optgroup>
                             </select>
                             <p id="contract-info-edit-{{ entry.opsentryid }}" class="text-xs text-[#28348A] mt-0.5 leading-tight"></p>
-                            <p id="contract-locked-note-edit-{{ entry.opsentryid }}" class="hidden text-[10px] text-gray-400 mt-0.5 italic">Assigned by Superintendent</p>
+                            <p id="contract-locked-note-edit-{{ entry.opsentryid }}" class="hidden text-[10px] text-sky-700 mt-0.5 font-semibold" data-assigned="{{ entry.employeeid.contractid_id|default:'' }}" data-assigned-code="{{ entry.employeeid.contractid.contractcode|default:'' }}"></p>
                         </td>
                         <td class="p-2">
                             <select id="account-edit-{{ entry.opsentryid }}" class="border rounded px-1 py-1 w-full text-xs">
@@ -432,7 +457,13 @@
                         </td>
                         <td class="p-2">
                             <input type="text" id="remarks-edit-{{ entry.opsentryid }}" value="{{ entry.remarks|default:'' }}"
-                                placeholder="Optional" class="border rounded px-1 py-1 w-full text-xs">
+                                placeholder="Required" class="border rounded px-1 py-1 w-full text-xs">
+                            {% if entry.remarks_carried %}
+                            <label class="flex items-center gap-1 mt-1 text-[11px] text-amber-800">
+                                <input type="checkbox" id="remarksok-edit-{{ entry.opsentryid }}"> Still accurate
+                                <span class="text-amber-600">(from last shift)</span>
+                            </label>
+                            {% endif %}
                         </td>
                         <td class="p-2"><span class="text-gray-400 text-xs italic">Pending</span></td>
                         <td class="p-2"></td>
@@ -507,7 +538,7 @@
                                 {% endfor %}
                             </select>
                             <p id="contract-info" class="text-xs text-[#28348A] mt-0.5 leading-tight"></p>
-                            <p id="contract-locked-note" class="hidden text-[10px] text-gray-400 mt-0.5 italic">Assigned by Superintendent</p>
+                            <p id="contract-locked-note" class="hidden text-[10px] text-sky-700 mt-0.5 font-semibold"></p>
                         </td>
                         <td class="p-2">
                             <select name="accountid" id="account-select" class="border rounded px-1 py-1 w-full text-xs">
@@ -542,8 +573,12 @@
                                 class="text-xs text-[#28348A] underline">+ Add</button>
                         </td>
                         <td class="p-2">
-                            <input type="text" name="remarks" placeholder="Optional"
+                            <input type="text" name="remarks" id="add-remarks" placeholder="Required" required
                                 class="border rounded px-1 py-1 w-full text-xs">
+                            <label id="add-remarks-carried" class="hidden flex items-center gap-1 mt-1 text-[11px] text-amber-800">
+                                <input type="checkbox" name="remarks_ok" value="1"> Still accurate
+                                <span class="text-amber-600">(from last shift)</span>
+                            </label>
                         </td>
                         {% if header.overallstatus == 'Revision Required' %}
                         <td class="p-2"></td>
@@ -721,6 +756,8 @@
     if (contractSelect) contractSelect.addEventListener('change', function () {
         loadAccounts(this.value, null);
         showContractInfo(this.value, 'contract-info');
+        const note = document.getElementById('contract-locked-note');
+        if (note) showAssignedNote(note, this.value, note.dataset.assigned, note.dataset.assignedCode);
     });
 
     // Seed the sheet-level default (last contract/account/category saved on this sheet)
@@ -750,8 +787,10 @@
     function resolveContractLock(employeeId) {
         const p = prefill[employeeId];
         if (!p) return { contractId: null, accountId: null, locked: false };
+        // The Superintendent's contract is the starting point, not a lock: a line
+        // can be charged to another one (e.g. 3 hrs of shuttle driving).
         if (p.assigned_contractid) {
-            return { contractId: p.assigned_contractid, accountId: p.accountid, locked: true };
+            return { contractId: p.assigned_contractid, accountId: p.accountid, locked: false };
         }
         return { contractId: p.contractid || null, accountId: p.accountid, locked: false };
     }
@@ -759,27 +798,44 @@
     // The contract picker lists the contracts offered at the person's Level.
     // A contract the Superintendent assigned locks the picker to it. With no
     // Level (Staff, or not yet classified) the full list stays available.
-    function setContractOptions(items, selectedId, placeholder, disabled) {
+    // otherItems, when given, go below the level's contracts under "Other contracts".
+    function setContractOptions(items, selectedId, placeholder, disabled, otherItems) {
         const cs = document.getElementById('contract-select');
         cs.innerHTML = '';
         const first = document.createElement('option');
         first.value = '';
         first.textContent = placeholder;
         cs.appendChild(first);
-        items.forEach(function (c) {
-            const opt = document.createElement('option');
-            opt.value = c.id;
-            opt.textContent = c.label;
-            cs.appendChild(opt);
-        });
-        cs.value = (selectedId && items.some(function (c) { return String(c.id) === String(selectedId); })) ? String(selectedId) : '';
+        function addGroup(label, list) {
+            if (!list.length) return;
+            const parent = otherItems ? document.createElement('optgroup') : cs;
+            if (otherItems) { parent.label = label; cs.appendChild(parent); }
+            list.forEach(function (c) {
+                const opt = document.createElement('option');
+                opt.value = c.id;
+                opt.textContent = c.label;
+                parent.appendChild(opt);
+            });
+        }
+        addGroup('Their level', items);
+        if (otherItems) addGroup('Other contracts', otherItems);
+        const all = items.concat(otherItems || []);
+        cs.value = (selectedId && all.some(function (c) { return String(c.id) === String(selectedId); })) ? String(selectedId) : '';
         cs.disabled = disabled;
+    }
+
+    // Under a contract picker: says so when the line isn't on the person's assigned contract.
+    function showAssignedNote(noteEl, selectedId, assignedId, assignedCode) {
+        if (!noteEl) return;
+        const off = assignedId && selectedId && String(selectedId) !== String(assignedId);
+        noteEl.textContent = off ? 'Not their assigned contract (' + assignedCode + ')' : '';
+        noteEl.classList.toggle('hidden', !off);
     }
 
     function allContractItems() {
         return Object.keys(contractsData).map(function (id) {
             return { id: id, label: contractsData[id].code + ' — ' + contractsData[id].title };
-        });
+        }).sort(function (a, b) { return a.label.localeCompare(b.label); });
     }
 
     function applyPrefill(employeeId) {
@@ -794,20 +850,27 @@
         }
         const p = prefill[employeeId];
         const lock = resolveContractLock(employeeId);
-        if (lock.locked) {
-            setContractOptions([{ id: p.assigned_contractid, label: p.assigned_contract_label }], p.assigned_contractid, '', true);
+        if (p.assigned_contractid) {
+            const levelItems = (p.level_id && contractsByLevel[String(p.level_id)]) || [];
+            const levelIds = new Set(levelItems.map(function (c) { return String(c.id); }));
+            const others = allContractItems().filter(function (c) { return !levelIds.has(String(c.id)); });
+            setContractOptions(levelItems, p.assigned_contractid, '-- Select --', false, others);
         } else if (p.level_id && p.level_code !== 'Staff') {
             const items = contractsByLevel[String(p.level_id)] || [];
             setContractOptions(items, '', items.length ? '-- Select --' : 'No contract offered at this level', false);
         } else {
             setContractOptions([], '', 'No contract (Staff or not classified)', true);
         }
-        if (lockNote) lockNote.classList.toggle('hidden', !lock.locked);
+        if (lockNote) {
+            lockNote.dataset.assigned = p.assigned_contractid || '';
+            lockNote.dataset.assignedCode = (p.assigned_contract_label || '').split(' — ')[0];
+            showAssignedNote(lockNote, lock.contractId, lockNote.dataset.assigned, lockNote.dataset.assignedCode);
+        }
 
         const lvl = p.level_code ? (p.level_code === 'Staff' ? 'Staff' : 'Level ' + p.level_code) : 'No Level';
         if (levelInfo) {
-            levelInfo.textContent = lock.locked
-                ? lvl + ' · Contract ' + p.assigned_contract_label + ' (assigned by Superintendent)'
+            levelInfo.textContent = p.assigned_contractid
+                ? lvl + ' · Assigned ' + p.assigned_contract_label + ' (change it if this work was under another contract)'
                 : lvl + (p.level_id && p.level_code !== 'Staff' ? ' · pick a contract from this level' : ' · no contract');
         }
 
@@ -822,8 +885,26 @@
             const catSel = document.getElementById('category-select');
             if (catSel) catSel.value = 'oc_' + p.opscategoryid;
         }
+        setAddRemark(p.remarks || '');
         showLeaveInfo();
     }
+
+    // A remark preloaded from the person's last shift shows "Still accurate";
+    // changing the text makes it a new remark, so the tick goes away.
+    function setAddRemark(text) {
+        const input = document.getElementById('add-remarks');
+        const carried = document.getElementById('add-remarks-carried');
+        if (!input || !carried) return;
+        input.value = text;
+        input.dataset.preloaded = text;
+        carried.querySelector('input').checked = false;
+        carried.classList.toggle('hidden', !text);
+    }
+    document.addEventListener('input', function (e) {
+        if (e.target.id !== 'add-remarks') return;
+        const carried = document.getElementById('add-remarks-carried');
+        if (carried) carried.classList.toggle('hidden', !e.target.value || e.target.value !== e.target.dataset.preloaded);
+    });
 
     function toggleAddRow() {
         document.getElementById('add-row').classList.toggle('hidden');
@@ -879,6 +960,10 @@
         const account = document.querySelector('[name="accountid"]').value;
         if (!account && addRowAccounts.length > 0) {
             alert('Pick a cost center/account for this entry.');
+            return;
+        }
+        if (!document.getElementById('add-remarks').value.trim()) {
+            alert('Add a remark for this line.');
             return;
         }
         const haulageValues = {};
@@ -974,6 +1059,8 @@
     function onEditContractChange(entryId) {
         const contractId = document.getElementById('contract-edit-' + entryId).value;
         showContractInfo(contractId, 'contract-info-edit-' + entryId);
+        const note = document.getElementById('contract-locked-note-edit-' + entryId);
+        if (note) showAssignedNote(note, contractId, note.dataset.assigned, note.dataset.assignedCode);
         loadAccountsForEntry(entryId, null);
     }
 
@@ -981,21 +1068,18 @@
         document.getElementById('row-' + entryId).classList.add('hidden');
         document.getElementById('edit-row-' + entryId).classList.remove('hidden');
 
-        // Re-derive from the employee's *current* assignment, not just what
-        // was saved on this entry — if the Superintendent has reclassified
-        // them since this row was created, editing it (still a Draft) should
-        // pick that up rather than keep showing the stale saved value.
-        const lock = resolveContractLock(employeeId);
-        const effectiveContractId = lock.contractId || contractId;
-        const effectiveAccountId = lock.contractId ? lock.accountId : accountId;
+        // The line keeps the contract it was saved with: it may deliberately be
+        // a different one from the person's assigned contract.
+        const effectiveContractId = contractId;
+        const effectiveAccountId = accountId;
 
         const contractSel = document.getElementById('contract-edit-' + entryId);
         const lockNote = document.getElementById('contract-locked-note-edit-' + entryId);
         if (contractSel) {
-            contractSel.disabled = lock.locked;
+            contractSel.disabled = false;
             if (effectiveContractId) contractSel.value = effectiveContractId;
         }
-        if (lockNote) lockNote.classList.toggle('hidden', !lock.locked);
+        if (lockNote) showAssignedNote(lockNote, effectiveContractId, lockNote.dataset.assigned, lockNote.dataset.assignedCode);
 
         showContractInfo(effectiveContractId, 'contract-info-edit-' + entryId);
         if (effectiveContractId) loadAccountsForEntry(entryId, effectiveAccountId && effectiveAccountId !== '0' ? effectiveAccountId : null);
@@ -1081,6 +1165,7 @@
         const accountEl = document.getElementById('account-edit-' + entryId);
         const loadedAccounts = (accountEl && accountEl._accounts) || [];
         if (accountEl && !accountEl.value && loadedAccounts.length > 0) return 'Pick a cost center/account for this entry.';
+        if (!document.getElementById('remarks-edit-' + entryId).value.trim()) return 'Add a remark for this line.';
         const haulageValues = {};
         HAULAGE_FIELDS.forEach(([field]) => {
             const el = document.getElementById(field + '-edit-' + entryId);
@@ -1098,6 +1183,8 @@
             const el = document.getElementById((EDIT_FIELD_IDS[name] || name) + '-edit-' + entryId);
             if (el) data.append(name, el.value);
         });
+        const remarksOk = document.getElementById('remarksok-edit-' + entryId);
+        if (remarksOk && remarksOk.checked) data.append('remarks_ok', '1');
         return data;
     }
 

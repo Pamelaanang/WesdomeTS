@@ -72,7 +72,7 @@
                 <tr class="border-t">
                     <td class="px-4 py-3">{{ entry.employeeid.employeeid }}</td>
                     <td class="px-4 py-3">{{ entry.employeeid.firstname }} {{ entry.employeeid.lastname }}</td>
-                    <td class="px-4 py-3">{{ entry.contractid.contractcode }}</td>
+                    <td class="px-4 py-3">{{ entry.contractid.contractcode }}{% include 'timesheets/_contract_off_tag.html' %}</td>
                     <td class="px-4 py-3">{{ entry.accountid.accountcode|default:"—" }}</td>
                     <td class="px-4 py-3">{% include 'timesheets/_ops_category_cell.html' %}</td>
                     <td class="px-4 py-3 font-medium">{{ entry.hoursworked }}</td>

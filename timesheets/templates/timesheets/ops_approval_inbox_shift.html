@@ -30,6 +30,7 @@
             <strong>{{ panel.header.crewid.crewname }} Crew &mdash; {{ panel.header.discipline.name|default:"—" }}</strong>
             &mdash; {{ panel.header.shifterid.firstname }} {{ panel.header.shifterid.lastname }}
             {% if panel.is_stat %}<span class="ml-1 inline-flex items-center rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-700" title="{{ panel.stat_label }}">Stat</span>{% endif %}
+            {% include 'timesheets/_ops_autosubmit_badge.html' with header=panel.header %}
         </span>
         {% if panel.header.coverageid %}
         <span class="text-xs font-normal {% if panel.header.shifttype == 'Night' %}text-indigo-100{% else %}text-amber-100{% endif %}">

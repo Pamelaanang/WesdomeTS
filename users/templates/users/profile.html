@@ -88,6 +88,13 @@
 
 <div class="mx-10 flex gap-6 flex-wrap">
 
+    {% if on_hold %} <!-- Operations-only mode: this role's timesheets are on hold -->
+    <div class="flex-1 min-w-[240px] bg-white rounded-2xl shadow p-6" id="on-hold-notice">
+        <p class="font-semibold mb-2"><i class="fa-solid fa-circle-pause text-gray-400 mr-2"></i>Timesheets on hold</p>
+        <p class="text-sm text-gray-600">The app is in use for Operations only for now. Your timesheets will be switched back on later; nothing has been removed.</p>
+    </div>
+    {% else %}
+
     {% if al == 1 %} <!-- System Admin: two cards, no quick actions -->
     <div class="flex-1 min-w-[240px] bg-white rounded-2xl shadow p-6">
         <p class="font-semibold mb-4">People</p>
@@ -123,6 +130,7 @@
     </div>
     <div class="flex-1 min-w-[240px] bg-white rounded-2xl shadow p-6">
         <p class="font-semibold mb-4">Timesheet Activity — {{ today|date:"F Y" }}</p>
+        {% if not ops_only %}
         <p class="text-xs font-medium text-gray-400 uppercase mb-2">Maintenance</p>
         <div class="space-y-3 mb-4">
             <div class="flex items-center justify-between text-base">
@@ -141,7 +149,8 @@
                 <span class="text-xl font-bold">{{maintenance_completed }}</span>
             </div>
         </div>
-        <p class="text-xs font-medium text-gray-400 uppercase mb-2 pt-2 border-t">Operations Crew</p>
+        {% endif %}
+        <p class="text-xs font-medium text-gray-400 uppercase mb-2 {% if not ops_only %}pt-2 border-t{% endif %}">Operations Crew</p>
         <div class="space-y-3">
             <div class="flex items-center justify-between text-base">
                 <span class="flex items-center gap-2"><i class="fa-solid fa-chart-pie text-[#FFDE59]"></i>
@@ -353,6 +362,7 @@
         <p class="text-xs text-gray-400 mt-3 pt-2 border-t text-right">Stats as of {{ today|date:"F j, Y" }}</p>
 
         {% elif al == 7 %} <!-- Payroll -->
+        {% if not ops_only %}
         <p class="text-xs font-medium text-gray-400 uppercase mb-2">Maintenance</p>
         <div class="space-y-3 mb-4">
             <div class="flex items-center justify-between text-base">
@@ -364,7 +374,8 @@
                 <span class="text-xl font-bold">{{ maintenance_paid_month }}</span>
             </div>
         </div>
-        <p class="text-xs font-medium text-gray-400 uppercase mb-2 pt-2 border-t">Daily Crew - Operations</p>
+        {% endif %}
+        <p class="text-xs font-medium text-gray-400 uppercase mb-2 {% if not ops_only %}pt-2 border-t{% endif %}">Daily Crew - Operations</p>
         <div class="space-y-3 mb-4">
             <div class="flex items-center justify-between text-base">
                 <span class="flex items-center gap-2"><i class="fa-solid fa-clock text-[#FF914D]"></i> Pending Payment</span>
@@ -567,6 +578,7 @@
     </div>
     {% endif %}
     {% endif %}
+    {% endif %}{# on_hold #}
 </div>
 
 <div id="photoModal" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center">

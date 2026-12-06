@@ -41,7 +41,7 @@ show_paid (bool — whether to render a per-entry Paid By column).
             <tr class="border-b text-center {% if show_status and entry.linestatus == 'Approved' %}bg-green-50{% elif show_status and entry.linestatus == 'Rejected' %}bg-red-50{% else %}hover:bg-gray-50{% endif %}">
                 <td class="p-2 text-gray-500">{{ entry.employeeid.employeeid }}</td>
                 <td class="p-2 font-medium text-slate-700">{{ entry.employeeid.firstname }} {{ entry.employeeid.lastname }}</td>
-                <td class="p-2">{{ entry.contractid.contractcode }}</td>
+                <td class="p-2">{{ entry.contractid.contractcode }}{% include 'timesheets/_contract_off_tag.html' %}</td>
                 <td class="p-2">{{ entry.accountid.accountcode|default:"—" }}</td>
                 <td class="p-2">{% include 'timesheets/_ops_category_cell.html' %}</td>
                 <td class="p-2 font-semibold">{{ entry.hoursworked }}</td>

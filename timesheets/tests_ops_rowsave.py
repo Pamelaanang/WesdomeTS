@@ -45,7 +45,8 @@ class RowSaveTests(TestCase):
 
     def row(self, entry, hours, **extra):
         return {'action': 'edit_row', 'entryid': entry.pk, 'contractid': self.contract.pk,
-                'category_selection': f'oc_{self.cat.pk}', 'hoursworked': hours, **extra}
+                'category_selection': f'oc_{self.cat.pk}', 'hoursworked': hours,
+                'remarks': 'Drilled 4 rounds', **extra}
 
     def test_background_save_answers_with_json(self):
         resp = self.client.post(self.url, self.row(self.e1, '10'), **FETCH)

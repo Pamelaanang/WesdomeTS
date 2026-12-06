@@ -3,6 +3,7 @@ from django.http import Http404
 from django.contrib.auth import login, logout
 from django.conf import settings
 from users.forms import UserLoginForm
+from .operations_only import operations_department_ids, operations_only
 from users.models import User, CrewAssignment, Roles, Position, CrewCoverage, Department, BasketLead, SPARE_SHIFTER_LEVELS, SPARE_SHIFTER_LEVELS_TEXT
 from django.contrib.auth.decorators import login_required
 import random
@@ -585,10 +586,16 @@ def profile(request):
         ).values('opsheaderid').distinct().count()
 
         # Business Unit (BusinessHeader)
-        business_pending = BusinessHeader.objects.filter(
+        business = BusinessHeader.objects.all()
+        employee_bonuses = EmployeeBonus.objects.all()
+        if operations_only():
+            ops_depts = operations_department_ids()
+            business = business.filter(employeeid__roleid__departmentid__in=ops_depts)
+            employee_bonuses = employee_bonuses.filter(employeeid__roleid__departmentid__in=ops_depts)
+        business_pending = business.filter(
             overallstatus='Completed', paidat__isnull=True,
         ).count()
-        business_paid_month = BusinessHeader.objects.filter(
+        business_paid_month = business.filter(
             paidat__year=today.year, paidat__month=today.month,
         ).count()
 
@@ -596,7 +603,7 @@ def profile(request):
         # only count once confirmed by the supervisor/superintendent side
         # ('Submitted'); drafts aren't payroll's to see yet.
         crew_bonus_pending = OperationsBonus.objects.filter(status='Submitted').count()
-        employee_bonus_pending = EmployeeBonus.objects.filter(status='Submitted').count()
+        employee_bonus_pending = employee_bonuses.filter(status='Submitted').count()
 
         return render(request, 'users/profile.html', {
             'today': today,

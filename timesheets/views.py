@@ -7,8 +7,9 @@ from django.contrib.auth.decorators import login_required
 from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
+from users.operations_only import limit_to_operations
 from users.models import User, Department, CrewAssignment, CrewCoverage
-from .models import basket_for, contracts_by_miner_level, MainHeader, MainEntry, Crews, Workcategory, Opscategory, LeaveType, OperationsHeader, OperationsEntry, Contract, Account, ContractAccount, ContractSeries, MinerLevel, OperationsBonus, BONUS_RATE_CODES, StatHoliday, BusinessHeader, BusinessEntry, Businesscategory, MONTH_CHOICES, EmployeeBonus, BONUS_TYPE_CHOICES, Auditlog, submission_deadline
+from .models import basket_for, contracts_by_miner_level, MainHeader, MainEntry, Crews, Workcategory, Opscategory, LeaveType, OperationsHeader, OperationsEntry, Contract, Account, ContractAccount, ContractSeries, MinerLevel, OperationsBonus, BONUS_RATE_CODES, StatHoliday, BusinessHeader, BusinessEntry, Businesscategory, MONTH_CHOICES, EmployeeBonus, BONUS_TYPE_CHOICES, Auditlog, submission_deadline, TimedOutSheet
 from django.utils import timezone
 from django.db.models import Sum, Count, Min, Max, Q, Case, When, IntegerField, Prefetch
 from django.db.models.functions import TruncMonth
@@ -641,7 +642,7 @@ def payroll_business_unprocessed(request):
     if request.user.access_level != 7:
         return redirect('profile')
 
-    departments = Department.objects.filter(isactive=1).annotate(
+    departments = limit_to_operations(Department.objects.filter(isactive=1)).annotate(
         # Must match payroll_business_unprocessed_dept's own entry_count__gt=0
         # filter — a Completed header with no Approved entries has nothing
         # for payroll to pay, and the dept detail list already excludes it,
@@ -827,7 +828,7 @@ def payroll_processed_maintenance_month(request, employee_id, year, month):
 def payroll_processed_business(request):
     if request.user.access_level != 7:
         return redirect('profile')
-    departments = Department.objects.filter(isactive=1).annotate(
+    departments = limit_to_operations(Department.objects.filter(isactive=1)).annotate(
         employee_count=Count(
             'roles__user',
             filter=Q(
@@ -1270,7 +1271,7 @@ def payroll_crew_bonuses_month(request, year, month):
 def payroll_employee_bonuses(request):
     if request.user.access_level != 7:
         return redirect('profile')
-    departments = Department.objects.filter(isactive=1).annotate(
+    departments = limit_to_operations(Department.objects.filter(isactive=1)).annotate(
         pending_count=Count(
             'roles__user__bonuses',
             filter=Q(roles__user__bonuses__status='Submitted'),
@@ -1925,8 +1926,12 @@ def my_timesheets_paid_month(request, year, month):
 def _contract_block(employee, posted_contractid, posted_accountid=None):
     # Why an entry for this employee can't be saved, or None.
     # Staff and unclassified people carry no contract, so the picker is off for them.
+    # The assigned contract is only the starting point: a line can be charged to
+    # any active contract (e.g. a driller's 3 hrs of shuttle driving).
+    if posted_contractid and not Contract.objects.filter(pk=posted_contractid, isactive=1).exists():
+        return 'Pick an active contract for this entry.'
     if employee.contractid_id:
-        contract_id = employee.contractid_id
+        contract_id = posted_contractid or employee.contractid_id
     elif not employee.minerlevel_id or employee.minerlevel.levelcode == 'Staff':
         return f'{employee.firstname} {employee.lastname} has no contract on record. The Superintendent needs to classify them first.'
     elif not posted_contractid:
@@ -2241,28 +2246,18 @@ def new_ops_sheet(request):
     # they've since been moved off of). Empty ones are dropped; ones with real
     # hours logged are submitted instead, same as the reactive check below —
     # this just means it also fires on a sheet nobody ever reopens directly.
-    stale_cutoff = timezone.now() - timezone.timedelta(hours=72)
-    stale_drafts = list(OperationsHeader.objects.filter(
-        shifterid=request.user, overallstatus='Draft', startedat__lt=stale_cutoff,
-    ).annotate(
-        real_hours=Count('operationsentry', filter=Q(operationsentry__hoursworked__gt=0))
-    ))
-    stale_empty_ids = [h.opsheaderid for h in stale_drafts if h.real_hours == 0]
-    stale_with_hours = [h for h in stale_drafts if h.real_hours > 0]
-
-    OperationsEntry.objects.filter(opsheaderid__in=stale_empty_ids).delete()
-    OperationsHeader.objects.filter(opsheaderid__in=stale_empty_ids).delete()
-
-    for h in stale_with_hours:
-        h.overallstatus = 'Submitted'
-        h.submittedat = timezone.now()
-        h.save()
-        OperationsEntry.objects.filter(opsheaderid=h).update(linestatus='New')
-
-    if stale_empty_ids:
-        messages.warning(request, f'{len(stale_empty_ids)} old sheet{"s" if len(stale_empty_ids) != 1 else ""} with no hours logged, sitting for over 72 hours, {"were" if len(stale_empty_ids) != 1 else "was"} removed.')
-    if stale_with_hours:
-        messages.warning(request, f'{len(stale_with_hours)} old sheet{"s" if len(stale_with_hours) != 1 else ""} with hours logged, sitting for over 72 hours, {"were" if len(stale_with_hours) != 1 else "was"} automatically submitted.')
+    stale_drafts = [h for h in OperationsHeader.objects.filter(shifterid=request.user, overallstatus='Draft')
+                    if _sheet_timed_out(h)]
+    outcomes = [_time_out_sheet(h, request.user) for h in stale_drafts]
+    removed, submitted = outcomes.count('removed'), outcomes.count('submitted')
+    if removed:
+        messages.warning(request, f'{removed} sheet{"s" if removed != 1 else ""} with no hours timed out '
+                                  f'{SHEET_TIMEOUT_HOURS} hours after {"they were" if removed != 1 else "it was"} started '
+                                  f'and {"were" if removed != 1 else "was"} removed. Redo {"them" if removed != 1 else "it"} from My Crew Draft Sheets.')
+    if submitted:
+        messages.warning(request, f'{submitted} sheet{"s" if submitted != 1 else ""} with hours timed out '
+                                  f'{SHEET_TIMEOUT_HOURS} hours after {"they were" if submitted != 1 else "it was"} started '
+                                  f'and {"were" if submitted != 1 else "was"} submitted automatically, without 0-hour rows.')
 
     today = timezone.localdate()
     active_coverages = CrewCoverage.objects.filter(
@@ -2293,8 +2288,16 @@ def new_ops_sheet(request):
     own_crewname = request.user.crewid.crewname if request.user.crewid else ''
     default_own_basket = f'{own_baskets[0][0].crewid}:{own_baskets[0][1]}' if own_baskets else ''
 
+    # A redo link from a timed-out sheet's prompt opens the form on that date and shift.
+    redo_date = request.GET.get('date', '')
+    if _entry_date_error(redo_date):
+        redo_date = ''
+    redo_shift = request.GET.get('shift') if request.GET.get('shift') in ('Day', 'Night') else ''
+
     base_context = {
         'header': None,
+        'redo_date': redo_date,
+        'redo_shift': redo_shift,
         'active_coverages': active_coverages,
         'own_shiftertype': request.user.discipline.name if request.user.discipline_id else '',
         'own_crewname': own_crewname,
@@ -2400,6 +2403,13 @@ def new_ops_sheet(request):
             section=section,
         )
         log_action(request.user, 'Created', 'OperationsHeader', header.opsheaderid, new_values={'overallstatus': 'Draft'})
+        for prompt in TimedOutSheet.objects.filter(shifterid=request.user, shiftdate=header.shiftdate,
+                                                   shifttype=header.shifttype, redoneheader__isnull=True):
+            prompt.redoneheader, prompt.redoneat = header, timezone.now()
+            prompt.save(update_fields=['redoneheader', 'redoneat'])
+            log_action(request.user, 'Redone timed-out sheet', 'OperationsHeader', header.opsheaderid,
+                       new_values={'replaces_removed_sheet': prompt.removed_header_id,
+                                   'shiftdate': str(header.shiftdate), 'shifttype': header.shifttype})
 
         # Pre-populate one row per active crew member of THIS basket specifically.
         # Scoped to (shifter, crewid, shiftertype), not just shifter, so a
@@ -2438,19 +2448,117 @@ def new_ops_sheet(request):
             if not contract_id:
                 continue
             account_id = last.accountid_id if last and last.contractid_id == contract_id else None
+            last_remark = _last_submitted_remark(employee)
             OperationsEntry.objects.create(
                 opsheaderid=header,
                 employeeid=employee,
                 contractid_id=contract_id,
+                assignedcontractid_id=employee.contractid_id,
                 accountid_id=account_id,
                 opscategoryid_id=last.opscategoryid_id if last else None,
                 hoursworked=0,
+                remarks=last_remark,
+                remarks_carried=bool(last_remark),
                 linestatus='Draft',
             )
 
         return redirect('ops_sheet', pk=header.opsheaderid)
 
     return render(request, 'timesheets/ops_sheet.html', base_context)
+
+
+SHEET_TIMEOUT_HOURS = 72
+SHEET_START_WINDOW_DAYS = 7  # how far back a Shifter can start a crew sheet
+
+
+def _time_out_sheet(header, shifter):
+    """A Draft crew sheet reached SHEET_TIMEOUT_HOURS after it was started.
+
+    With hours on it: its 0-hour rows are dropped and it's submitted as it is,
+    labelled auto-submitted with the number of lines missing a remark, so pay
+    isn't held up and the Captain can see what's missing.
+    With no hours: it's removed, and the Shifter is prompted to redo that date
+    and shift (TimedOutSheet). Everything goes in the Audit Log.
+    Returns 'submitted' or 'removed'."""
+    lines = OperationsEntry.objects.filter(opsheaderid=header)
+    if lines.filter(hoursworked__gt=0).exists():
+        dropped = []
+        for empty in lines.filter(hoursworked__lte=0).select_related('employeeid'):
+            dropped.append(f'{empty.employeeid.firstname} {empty.employeeid.lastname}')
+            log_action(shifter, 'Removed 0-hour row (timed out)', 'OperationsEntry', empty.opsentryid,
+                       old_values={'opsheaderid': header.opsheaderid, 'employeeid': empty.employeeid_id,
+                                   'employee': f'{empty.employeeid.firstname} {empty.employeeid.lastname}'})
+            empty.delete()
+        missing = sum(1 for e in lines if not (e.remarks or '').strip() or e.remarks_carried)
+        now = timezone.now()
+        header.overallstatus = 'Submitted'
+        header.submittedat = now
+        header.autosubmittedat = now
+        header.autosubmit_missing_remarks = missing
+        header.autosubmit_dropped = dropped
+        header.save()
+        lines.update(linestatus='New')
+        log_action(shifter, 'Auto-submitted (timed out)', 'OperationsHeader', header.opsheaderid,
+                   old_values={'overallstatus': 'Draft'},
+                   new_values={'overallstatus': 'Submitted', 'lines': lines.count(),
+                               'lines_missing_remarks': missing, 'dropped_0_hour': dropped,
+                               'started_at': timezone.localtime(header.startedat).isoformat()})
+        return 'submitted'
+
+    timed_out = TimedOutSheet.objects.create(
+        shifterid=header.shifterid, shiftdate=header.shiftdate, shifttype=header.shifttype,
+        crewid=header.crewid, coverageid=header.coverageid, removed_header_id=header.opsheaderid,
+        removedat=timezone.now(),
+    )
+    log_action(shifter, 'Removed (timed out, no hours)', 'OperationsHeader', header.opsheaderid,
+               old_values={'overallstatus': 'Draft', 'shiftdate': str(header.shiftdate),
+                           'shifttype': header.shifttype, 'rows': lines.count()},
+               new_values={'redo_prompt': timed_out.timedoutsheetid})
+    lines.delete()
+    header.delete()
+    return 'removed'
+
+
+def _sheet_timed_out(header):
+    return (header.overallstatus == 'Draft'
+            and timezone.now() - header.startedat > timezone.timedelta(hours=SHEET_TIMEOUT_HOURS))
+
+
+def _redo_prompts(shifter):
+    """Timed-out sheets still waiting to be redone, newest first, each marked
+    whether it can still be started (inside the 7-day window)."""
+    oldest_allowed = timezone.localdate() - timezone.timedelta(days=SHEET_START_WINDOW_DAYS)
+    prompts = list(TimedOutSheet.objects.filter(
+        shifterid=shifter, redoneheader__isnull=True, dismissedat__isnull=True,
+    ).select_related('crewid').order_by('-shiftdate', 'shifttype'))
+    for p in prompts:
+        p.can_redo = p.shiftdate >= oldest_allowed
+    return prompts
+
+
+def _last_submitted_remark(employee, exclude_header=None):
+    """The remark on this person's most recent line from a submitted crew sheet,
+    used to preload the next one. Drafts don't count: they were never sent."""
+    lines = OperationsEntry.objects.filter(employeeid=employee).exclude(
+        opsheaderid__overallstatus='Draft').exclude(remarks__isnull=True).exclude(remarks='')
+    if exclude_header is not None:
+        lines = lines.exclude(opsheaderid=exclude_header)
+    last = lines.order_by('-opsheaderid__shiftdate', '-opsentryid').first()
+    return last.remarks if last else None
+
+
+def _remarks_problem(entries):
+    """Why these crew lines can't be submitted yet, or None. Every line needs its
+    own remark, and a remark preloaded from the last shift must be changed or
+    ticked "still accurate" first."""
+    for entry in entries.select_related('employeeid'):
+        name = f'{entry.employeeid.firstname} {entry.employeeid.lastname}'
+        if not (entry.remarks or '').strip():
+            return f'{name} has a line with no remark. Every line needs a remark before submitting.'
+        if entry.remarks_carried:
+            return (f"{name}'s remark is still the one from their last shift. "
+                    f'Change it, or tick "still accurate", before submitting.')
+    return None
 
 
 @login_required(login_url='login')
@@ -2460,23 +2568,16 @@ def ops_sheet(request, pk):
 
     header = get_object_or_404(OperationsHeader, opsheaderid=pk, shifterid=request.user)
 
-    if header.overallstatus == 'Draft':
-        hours_elapsed = (timezone.now() - header.startedat).total_seconds() / 3600
-        if hours_elapsed > 72:
-            has_real_hours = OperationsEntry.objects.filter(opsheaderid=header, hoursworked__gt=0).exists()
-            if has_real_hours:
-                header.overallstatus = 'Submitted'
-                header.submittedat = timezone.now()
-                header.save()
-                OperationsEntry.objects.filter(opsheaderid=header).update(linestatus='New')
-                messages.warning(request, 'Your operations sheet was automatically submitted after 72 hours of inactivity.')
-            else:
-                OperationsEntry.objects.filter(opsheaderid=header).delete()
-                header.delete()
-                messages.warning(request, 'This operations sheet had no hours logged after 72 hours of inactivity and was removed.')
-                return redirect('my_ops_sheets')
+    if _sheet_timed_out(header):
+        if _time_out_sheet(header, request.user) == 'submitted':
+            messages.warning(request, f'This sheet timed out {SHEET_TIMEOUT_HOURS} hours after it was started and was '
+                                      'submitted automatically, without its 0-hour rows.')
+        else:
+            messages.warning(request, f'This sheet timed out {SHEET_TIMEOUT_HOURS} hours after it was started with no hours '
+                                      'on it, so it was removed. Redo it from the prompt below.')
+            return redirect('my_ops_sheets')
 
-    hours_remaining = max(0, 72 - (timezone.now() - header.startedat).total_seconds() / 3600)
+    hours_remaining = max(0, SHEET_TIMEOUT_HOURS - (timezone.now() - header.startedat).total_seconds() / 3600)
 
     if request.method == 'POST' and header.overallstatus in ('Draft', 'Revision Required'):
         action = request.POST.get('action')
@@ -2488,7 +2589,9 @@ def ops_sheet(request, pk):
             posted_employeeid = request.POST.get('employeeid')
             row_employee = User.objects.filter(pk=posted_employeeid).first() if posted_employeeid else None
             hoursworked_str = request.POST.get('hoursworked')
-            leave_error = _hours_error(hoursworked_str) or _category_error(sel) or _haulage_error(request)
+            remark = (request.POST.get('remarks') or '').strip()
+            leave_error = (_hours_error(hoursworked_str) or _category_error(sel) or _haulage_error(request)
+                           or (None if remark else 'Add a remark for this line.'))
             if not leave_error and not row_employee:
                 leave_error = 'Unknown employee.'
             if not leave_error and row_employee:
@@ -2510,16 +2613,20 @@ def ops_sheet(request, pk):
                 # (normally disabled) field posted. Only an employee with no
                 # assigned contract yet falls back to the posted value, from
                 # the open picker the form still offers in that case.
-                contract_id = row_employee.contractid_id if row_employee and row_employee.contractid_id else request.POST.get('contractid')
+                contract_id = request.POST.get('contractid') or row_employee.contractid_id
                 entry = OperationsEntry.objects.create(
                     opsheaderid=header,
                     employeeid_id=request.POST.get('employeeid'),
                     contractid_id=contract_id,
+                    assignedcontractid_id=row_employee.contractid_id,
                     accountid_id=request.POST.get('accountid') or None,
                     opscategoryid_id=opscategoryid,
                     leavetypeid_id=leavetypeid,
                     hoursworked=hoursworked_str,
-                    remarks=request.POST.get('remarks') or None,
+                    remarks=remark,
+                    # Still the preloaded remark, unchanged and not confirmed.
+                    remarks_carried=(not request.POST.get('remarks_ok')
+                                     and remark == _last_submitted_remark(row_employee, exclude_header=header)),
                     hauledto=request.POST.get('hauledto') or None,
                     tonnesorehauled=request.POST.get('tonnesorehauled') or None,
                     tonneswastehauled=request.POST.get('tonneswastehauled') or None,
@@ -2559,6 +2666,10 @@ def ops_sheet(request, pk):
                     f'enter their hours or remove the row before submitting.'
                 )
                 return redirect('ops_sheet', pk=header.opsheaderid)
+            remarks_problem = _remarks_problem(sheet_entries)
+            if remarks_problem:
+                messages.error(request, remarks_problem)
+                return redirect('ops_sheet', pk=header.opsheaderid)
             old_status = header.overallstatus
             header.overallstatus = 'Submitted'
             header.submittedat = timezone.now()
@@ -2582,7 +2693,9 @@ def ops_sheet(request, pk):
             opscategoryid = sel[3:] if sel.startswith('oc_') else None
             leavetypeid = sel[3:] if sel.startswith('lt_') else None
             hoursworked_str = request.POST.get('hoursworked')
-            leave_error = _hours_error(hoursworked_str) or _category_error(sel) or _haulage_error(request)
+            remark = (request.POST.get('remarks') or '').strip()
+            leave_error = (_hours_error(hoursworked_str) or _category_error(sel) or _haulage_error(request)
+                           or (None if remark else 'Add a remark for this line.'))
             if not leave_error:
                 leave_error = _validate_leave_entry(
                     entry.employeeid, leavetypeid, str(header.shiftdate), hoursworked_str, exclude_entry=entry,
@@ -2604,12 +2717,15 @@ def ops_sheet(request, pk):
                 # Same server-authoritative derivation as add_row — the employee's
                 # current assignment wins over whatever was posted, whenever they
                 # have one.
-                entry.contractid_id = entry.employeeid.contractid_id if entry.employeeid.contractid_id else request.POST.get('contractid')
+                entry.contractid_id = request.POST.get('contractid') or entry.employeeid.contractid_id
+                entry.assignedcontractid_id = entry.employeeid.contractid_id
                 entry.accountid_id = request.POST.get('accountid') or None
                 entry.opscategoryid_id = opscategoryid
                 entry.leavetypeid_id = leavetypeid
                 entry.hoursworked = hoursworked_str
-                entry.remarks = request.POST.get('remarks') or None
+                if request.POST.get('remarks_ok') or remark != (entry.remarks or ''):
+                    entry.remarks_carried = False
+                entry.remarks = remark
                 entry.hauledto = request.POST.get('hauledto') or None
                 entry.tonnesorehauled = request.POST.get('tonnesorehauled') or None
                 entry.tonneswastehauled = request.POST.get('tonneswastehauled') or None
@@ -2630,10 +2746,15 @@ def ops_sheet(request, pk):
                     return JsonResponse({'ok': True})
 
         elif action == 'resubmit' and header.overallstatus == 'Revision Required':
-            if not OperationsEntry.objects.filter(opsheaderid=header, linestatus='Rejected').exists():
+            remarks_problem = _remarks_problem(
+                OperationsEntry.objects.filter(opsheaderid=header).exclude(linestatus='Approved'))
+            if remarks_problem:
+                messages.error(request, remarks_problem)
+            elif not OperationsEntry.objects.filter(opsheaderid=header, linestatus='Rejected').exists():
                 OperationsEntry.objects.filter(opsheaderid=header).exclude(linestatus='Approved').update(linestatus='New')
                 old_status = header.overallstatus
                 header.overallstatus = 'Submitted'
+                header.sentbacknote = None
                 header.save()
                 log_action(request.user, 'Resubmitted', 'OperationsHeader', header.opsheaderid,
                            old_values={'overallstatus': old_status}, new_values={'overallstatus': 'Submitted'})
@@ -2700,6 +2821,7 @@ def ops_sheet(request, pk):
             'accountid': last.accountid_id if last else None,
             # A disciplinary line is a one-off: never carry it forward.
             'opscategoryid': last.opscategoryid_id if last and not _is_disciplinary(last) else None,
+            'remarks': _last_submitted_remark(member, exclude_header=header) or '',
         }
         remaining = leave_rules.get_vacation_remaining(member, header.shiftdate.year)
         vacation_balances[member.eid] = {
@@ -2712,15 +2834,20 @@ def ops_sheet(request, pk):
     # reselecting. Per-person prefill (above) still overrides this when that specific
     # person has their own distinct last-used contract/account/category.
     last_on_sheet = entries.order_by('-opsentryid').first()
-    # Each edit row offers only its employee's Level contracts, plus the entry's own
-    # contract so an existing entry never loses it silently.
+    # Each edit row offers its employee's Level contracts first, then every
+    # other active contract, plus the entry's own so it never disappears.
     level_contracts = contracts_by_miner_level()
+    all_contracts = [{'id': c.contractid, 'label': f'{c.contractcode} — {c.contracttitle}'}
+                     for c in Contract.objects.filter(isactive=1).order_by('contractcode')]
     entry_rows = list(entries)
     for row in entry_rows:
         choices = list(level_contracts.get(str(row.employeeid.minerlevel_id), [])) if row.employeeid.minerlevel_id else []
-        if row.contractid_id and row.contractid_id not in {c['id'] for c in choices}:
-            choices.append({'id': row.contractid_id, 'label': f'{row.contractid.contractcode} — {row.contractid.contracttitle}'})
+        level_ids = {c['id'] for c in choices}
+        others = [c for c in all_contracts if c['id'] not in level_ids]
+        if row.contractid_id and row.contractid_id not in level_ids | {c['id'] for c in others}:
+            others.append({'id': row.contractid_id, 'label': f'{row.contractid.contractcode} — {row.contractid.contracttitle}'})
         row.contract_choices = choices
+        row.contract_other_choices = others
     sheet_default = {
         'contractid': last_on_sheet.contractid_id if last_on_sheet else None,
         'accountid': last_on_sheet.accountid_id if last_on_sheet else None,
@@ -2948,7 +3075,21 @@ def my_ops_sheets(request):
         ),
     ).order_by('status_order', '-shiftdate', 'shifttype')
 
-    return render(request, 'timesheets/my_ops_sheets.html', {'sheets': sheets})
+    if request.method == 'POST' and request.POST.get('action') == 'dismiss_timeout':
+        # Only once it's too late to redo: until then the prompt stays.
+        prompt = get_object_or_404(
+            TimedOutSheet, pk=request.POST.get('timedoutsheetid'), shifterid=request.user,
+            redoneheader__isnull=True, dismissedat__isnull=True,
+            shiftdate__lt=timezone.localdate() - timezone.timedelta(days=SHEET_START_WINDOW_DAYS))
+        prompt.dismissedat = timezone.now()
+        prompt.save(update_fields=['dismissedat'])
+        log_action(request.user, 'Dismissed timed-out sheet prompt', 'TimedOutSheet', prompt.pk,
+                   new_values={'shiftdate': str(prompt.shiftdate), 'shifttype': prompt.shifttype})
+        return redirect('my_ops_sheets')
+
+    return render(request, 'timesheets/my_ops_sheets.html', {
+        'sheets': sheets, 'redo_prompts': _redo_prompts(request.user),
+    })
 
 @login_required(login_url='login')
 def ops_approval_inbox(request):
@@ -3150,6 +3291,29 @@ def review_ops_sheet(request,pk):
                     header.overallstatus = 'In Progress'
                     header.save()
             return _redirect_here()
+
+        elif action == 'send_back':
+            # The whole sheet goes back to the Shifter: every line not yet
+            # approved is rejected with the Captain's note, so the Shifter can
+            # fix any of them and add anyone missing, then resubmit.
+            note = request.POST.get('sentbacknote', '').strip()
+            if not note:
+                messages.error(request, 'Add a note telling the Shifter what to fix.')
+                return _redirect_here()
+            now = timezone.now()
+            returned = OperationsEntry.objects.filter(opsheaderid=header).exclude(linestatus='Approved')
+            returned_ids = list(returned.values_list('opsentryid', flat=True))
+            returned.update(linestatus='Rejected', captainnote=note, approvedby_capt=request.user, approvedat_capt=now)
+            old_status = header.overallstatus
+            header.overallstatus = 'Revision Required'
+            header.ohapprovedby_capt = header.ohapprovedby_capt or request.user
+            header.sentbacknote, header.sentbackat = note, now
+            header.save()
+            log_action(request.user, 'Sent whole sheet back', 'OperationsHeader', header.opsheaderid,
+                       old_values={'overallstatus': old_status},
+                       new_values={'overallstatus': 'Revision Required', 'note': note, 'lines_returned': returned_ids})
+            messages.success(request, 'The sheet was sent back to the Shifter.')
+            return redirect(next_url) if next_url else redirect('ops_approval_inbox')
 
         elif action == 'finish_review':
             all_entries = OperationsEntry.objects.filter(opsheaderid=header)

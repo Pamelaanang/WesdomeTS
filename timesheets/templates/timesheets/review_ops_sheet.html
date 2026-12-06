@@ -49,7 +49,7 @@
         <span>Date: <span class="font-medium">{{ header.shiftdate|date:"M j, Y" }}</span>{% if is_stat %} <span class="ml-1 inline-flex items-center rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-700" title="{{ stat_label }}">Stat</span>{% endif %}</span>
         <span>Shift: <span class="font-medium">{{ header.shifttype }}</span></span>
         <span>Crew: <span class="font-medium">{{ header.crewid.crewname }}</span></span>
-        <span>Status: <span class="font-medium {% if header.overallstatus == 'Completed' %}text-green-600{% else %}text-[#ffbd59]{% endif %}">{{ header.overallstatus }}</span></span>
+        <span>Status: <span class="font-medium {% if header.overallstatus == 'Completed' %}text-green-600{% else %}text-[#ffbd59]{% endif %}">{{ header.overallstatus }}</span></span>{% include 'timesheets/_ops_autosubmit_badge.html' %}
     </div>
 </div>
 

@@ -3,13 +3,14 @@
 import datetime
 from decimal import Decimal
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from timesheets.models import MainEntry, MainHeader, Workcategory
 from users.models import Accesslevel, Department, Roles, User
 
 
+@override_settings(OPERATIONS_ONLY=False)  # on-hold workflow; keep it tested
 class HoursLabelTests(TestCase):
     @classmethod
     def setUpTestData(cls):
